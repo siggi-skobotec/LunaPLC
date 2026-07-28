@@ -1,0 +1,75 @@
+/*
+ * Copyright (c) 2026
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <nxp/mcx/MCXA156VPJ-pinctrl.h>
+
+&pinctrl
+{
+	pinmux_lpuart0: pinmux_lpuart0
+	{
+		group0
+		{
+			pinmux = <LPUART0_RXD_P0_20>,
+				     <LPUART0_TXD_P0_21>;
+			drive-strength = "low";
+			slew-rate = "fast";
+			input-enable;
+		};
+	};
+
+	pinmux_lpuart2: pinmux_lpuart2
+	{
+		group0
+		{
+			pinmux = <LPUART2_RXD_P2_3>,
+				     <LPUART2_TXD_P2_2>;
+			drive-strength = "low";
+			slew-rate = "fast";
+			input-enable;
+		};
+	};
+	
+	thermo_gpios {
+	    compatible = "gpio-leds";
+
+	    thermo_shdn_gpio: thermo_shdn {
+	        gpios = <&gpio2 20 GPIO_ACTIVE_HIGH>;   // \SHDN – active high = INA aktiv
+	    };
+	    thermo_cal_gpio: thermo_cal {
+	        gpios = <&gpio2 19 GPIO_ACTIVE_HIGH>;
+	    };
+	    thermo_gs_gpio: thermo_gs {
+	        gpios = <&gpio2 17 GPIO_ACTIVE_HIGH>;
+	    };
+	};
+
+    pinmux_lpadc0: pinmux_lpadc0
+    {
+        group0
+        {
+            pinmux = <ADC0_A0_P2_0>,
+            		 <ADC0_A2_P2_15>;
+            slew-rate = "slow";
+            drive-strength = "low";
+        };
+    };
+
+    
+    pinmux_lpi2c2: pinmux_lpi2c2
+    {
+        group0
+        {
+            pinmux = <LPI2C2_SDA_P1_8>,
+                     <LPI2C2_SCL_P1_9>;
+            slew-rate = "fast";
+            drive-strength = "low";
+            input-enable;
+            bias-pull-up;
+            drive-open-drain;
+        };
+    };    
+};
+
+

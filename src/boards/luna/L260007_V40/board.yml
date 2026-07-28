@@ -1,0 +1,6 @@
+board:
+  name: L260007_V40
+  full_name: Luna L260007V40 - DeSAB Thermoelement Sensor
+  vendor: luna
+  socs:
+    - name: mcxa156

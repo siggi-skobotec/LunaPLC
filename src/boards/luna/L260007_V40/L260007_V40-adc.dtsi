@@ -1,0 +1,8 @@
+// L260007_V40-adc-defaults.dtsi
+#define LUNA_ADC_DEFAULTS \
+    zephyr,reference        = "ADC_REF_EXTERNAL0"; \
+    zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>; \
+    zephyr,resolution       = <16>; \
+    zephyr,vref-mv          = <2048>; \
+    zephyr,oversampling 	= <4>;
+

@@ -1,0 +1,9 @@
+# Copyright (c) 2026
+# SPDX-License-Identifier: Apache-2.0
+
+if BOARD_L260007_V40
+
+config BOARD
+	default "L260007_V40"
+
+endif # BOARD_L260007_V40

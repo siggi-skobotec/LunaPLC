@@ -1,0 +1,45 @@
+manifest:
+  version: "1.2"
+
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+  defaults:
+    remote: zephyrproject-rtos
+
+  projects:
+    - name: zephyr
+      repo-path: zephyr
+      revision: v4.4.1
+      import:
+        name-allowlist:
+          # ARM / NXP basis
+          - cmsis
+          - cmsis_6
+          - hal_nxp
+
+          # Bootloader / Firmware update
+          - mcuboot
+
+          # Crypto / TLS / signing / management payloads
+          - mbedtls
+          - tf-psa-crypto
+          - zcbor
+
+          # Filesystems / nonvolatile storage
+          - littlefs
+          - fatfs
+
+          # Multi-core / RPMsg / remote processor communication
+          - open-amp
+          - libmetal
+
+          # Display / GUI
+          - lvgl
+
+          # Optional, aber praktisch für Debug/Tracing
+          - segger
+
+  self:
+    path: luna_rtos

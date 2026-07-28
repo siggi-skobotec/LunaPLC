@@ -1,0 +1,253 @@
+<?xml version="1.0" encoding= "UTF-8" ?>
+<configuration name="MCXA156" xsi:schemaLocation="http://mcuxpresso.nxp.com/XSD/mex_configuration_19 http://mcuxpresso.nxp.com/XSD/mex_configuration_19.xsd" uuid="c69670be-77fd-40e2-875a-bd82de879836" version="19" xmlns="http://mcuxpresso.nxp.com/XSD/mex_configuration_19" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+   <common>
+      <processor>MCXA156</processor>
+      <package>MCXA156VPJ</package>
+      <mcu_data>ksdk2_0</mcu_data>
+      <cores selected="cm33_core0">
+         <core name="Cortex-M33" id="cm33_core0" description="M33 core"/>
+      </cores>
+      <description></description>
+   </common>
+   <preferences>
+      <validate_boot_init_only>true</validate_boot_init_only>
+      <generate_code_modified_registers_only>false</generate_code_modified_registers_only>
+      <custom_copyright>
+         <text>/*
+ * Copyright 2026 NXP
+ * All rights reserved.
+ *
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+</text>
+         <enabled>true</enabled>
+      </custom_copyright>
+      <update_include_paths>true</update_include_paths>
+      <enable_parallel_routing>true</enable_parallel_routing>
+      <generate_registers_defines>false</generate_registers_defines>
+   </preferences>
+   <tools>
+      <pins name="Pins" version="17.0" enabled="true" update_project_code="true">
+         <pins_profile>
+            <processor_version>26.03.20</processor_version>
+         </pins_profile>
+         <functions_list>
+            <function name="BOARD_InitPins">
+               <description>Configures pin routing and optionally pin electrical features.</description>
+               <options>
+                  <callFromInitBoot>true</callFromInitBoot>
+                  <coreID>cm33_core0</coreID>
+                  <enableClock>true</enableClock>
+               </options>
+               <dependencies>
+                  <dependency resourceType="Peripheral" resourceId="SWD" description="Peripheral SWD signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="SYSCON" description="Peripheral SYSCON signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="LPUART0" description="Peripheral LPUART0 signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="ADC0" description="Peripheral ADC0 signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="SUPPLY" description="Peripheral SUPPLY signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="USB0" description="Peripheral USB0 signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="SCG0" description="Peripheral SCG0 signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="LPUART2" description="Peripheral LPUART2 signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="Peripheral" resourceId="LPI2C2" description="Peripheral LPI2C2 signals are routed in the Pins Tool, but the peripheral is not initialized in the Peripherals Tool." problem_level="1" source="Pins:BOARD_InitPins">
+                     <feature name="initialized" evaluation="equal">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="SWComponent" resourceId="platform.drivers.common" description="Pins initialization requires the COMMON Driver in the project." problem_level="2" source="Pins:BOARD_InitPins">
+                     <feature name="enabled" evaluation="equal" configuration="cm33_core0">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="SWComponent" resourceId="platform.drivers.port" description="Pins initialization requires the PORT Driver in the project." problem_level="2" source="Pins:BOARD_InitPins">
+                     <feature name="enabled" evaluation="equal" configuration="cm33_core0">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+               </dependencies>
+               <pins>
+                  <pin peripheral="SWD" signal="SWCLK" pin_num="C11" pin_signal="P0_1/TCLK/SWCLK/LPUART0_CTS_B/LPSPI0_SDI/CT_INP1/FLEXIO0_D1"/>
+                  <pin peripheral="SWD" signal="SWDIO" pin_num="A12" pin_signal="P0_0/TMS/SWDIO/LPUART0_RTS_B/LPSPI0_PCS0/CT_INP0/FLEXIO0_D0"/>
+                  <pin peripheral="SWD" signal="SWO" pin_num="C10" pin_signal="P0_2/TDO/SWO/LPUART0_RXD/LPSPI0_SCK/CT0_MAT0/UTICK_CAP0/FLEXIO0_D2"/>
+                  <pin peripheral="SYSCON" signal="ISPMODE" pin_num="A10" pin_signal="P0_6/ISPMODE_N/LPI2C0_HREQ/LPSPI0_PCS1/CT_INP2/FLEXIO0_D6/CMP1_OUT"/>
+                  <pin peripheral="SYSCON" signal="RESET" pin_num="F3" pin_signal="P1_29/RESET_B/SPC_LPREQ"/>
+                  <pin peripheral="LPUART0" signal="RX" pin_num="B8" pin_signal="P0_20/LPUART0_RXD/CT_INP0/FLEXIO0_D4"/>
+                  <pin peripheral="LPUART0" signal="TX" pin_num="B7" pin_signal="P0_21/LPUART0_TXD/CT_INP1/FLEXIO0_D5"/>
+                  <pin peripheral="ADC0" signal="VREFH" pin_num="H6" pin_signal="VREFH"/>
+                  <pin peripheral="ADC0" signal="VREFL" pin_num="H7" pin_signal="VREFL/VSS"/>
+                  <pin peripheral="ADC0" signal="A, 0" pin_num="L2" pin_signal="P2_0/TRIG_IN6/LPUART0_RXD/LPUART4_CTS_B/CT_INP16/CT2_MAT0/FLEXIO0_D8"/>
+                  <pin peripheral="SUPPLY" signal="VDD" pin_num="E5" pin_signal="VDD0"/>
+                  <pin peripheral="SUPPLY" signal="VDD" pin_num="F6" pin_signal="VDD1"/>
+                  <pin peripheral="SUPPLY" signal="VDD" pin_num="H8" pin_signal="VDD2"/>
+                  <pin peripheral="SUPPLY" signal="VDD" pin_num="J9" pin_signal="VDD3"/>
+                  <pin peripheral="SUPPLY" signal="VDD_ANA" pin_num="J5" pin_signal="VDD_ANA"/>
+                  <pin peripheral="SUPPLY" signal="VDD_USB" pin_num="M11" pin_signal="VDD_USB"/>
+                  <pin peripheral="SUPPLY" signal="VREFH" pin_num="H6" pin_signal="VREFH"/>
+                  <pin peripheral="SUPPLY" signal="VREFL" pin_num="H7" pin_signal="VREFL/VSS"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="G2" pin_signal="VSS2"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="D4" pin_signal="VSS0"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="K4" pin_signal="VSS5"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="G6" pin_signal="VSS3"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="F7" pin_signal="VSS1"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="H7" pin_signal="VREFL/VSS"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="G8" pin_signal="VSS4"/>
+                  <pin peripheral="SUPPLY" signal="VSS" pin_num="K10" pin_signal="VSS6"/>
+                  <pin peripheral="SUPPLY" signal="VSS_ANA" pin_num="D10" pin_signal="VSS_ANA"/>
+                  <pin peripheral="USB0" signal="USB_DM" pin_num="M10" pin_signal="USB0_DM"/>
+                  <pin peripheral="USB0" signal="USB_DP" pin_num="N10" pin_signal="USB0_DP"/>
+                  <pin peripheral="USB0" signal="USB_VBUS_DET" pin_num="K6" pin_signal="P2_12/USB0_VBUS_DET/LPSPI1_SCK/LPUART1_RXD/CT4_MAT0/CT0_MAT0/FLEXIO0_D20"/>
+                  <pin peripheral="SCG0" signal="EXTAL" pin_num="F2" pin_signal="P1_31/TRIG_IN4/LPI2C0_SCL/CT_INP17/FLEXIO0_D31"/>
+                  <pin peripheral="SCG0" signal="XTAL" pin_num="F1" pin_signal="P1_30/TRIG_OUT3/LPI2C0_SDA/CT_INP16/FLEXIO0_D30"/>
+                  <pin peripheral="GPIO3" signal="GPIO, 0" pin_num="A13" pin_signal="P3_0/TRIG_IN0/LPUART3_RXD/CT_INP16/PWM0_A0/FLEXIO0_D8/PWM1_X0"/>
+                  <pin peripheral="GPIO3" signal="GPIO, 1" pin_num="B13" pin_signal="P3_1/TRIG_IN1/LPUART3_TXD/CT_INP17/PWM0_B0/FLEXIO0_D9/PWM1_X1"/>
+                  <pin peripheral="LPUART2" signal="RX" pin_num="N1" pin_signal="P2_3/TRIG_IN7/LPUART0_CTS_B/LPUART2_RXD/CT_INP13/CT2_MAT3/FLEXIO0_D11"/>
+                  <pin peripheral="LPUART2" signal="TX" pin_num="M1" pin_signal="P2_2/TRIG_IN6/LPUART0_RTS_B/LPUART2_TXD/CT_INP12/CT2_MAT2/FLEXIO0_D10"/>
+                  <pin peripheral="LPUART2" signal="RTS" pin_num="L3" pin_signal="P2_5/LPUART2_RTS_B/CT_INP15/CT1_MAT1/FLEXIO0_D13"/>
+                  <pin peripheral="LPI2C2" signal="SCL" pin_num="B1" pin_signal="P1_9/FREQME_CLK_IN1/LPUART1_TXD/LPI2C2_SCL/CT_INP9/CT0_MAT3/FLEXIO0_D17"/>
+                  <pin peripheral="LPI2C2" signal="SDA" pin_num="A1" pin_signal="P1_8/FREQME_CLK_IN0/LPUART1_RXD/LPI2C2_SDA/CT_INP8/CT0_MAT2/FLEXIO0_D16"/>
+                  <pin peripheral="ADC0" signal="A, 2" pin_num="N6" pin_signal="P2_15/TRIG_OUT4/LPSPI1_SDI/LPUART1_RTS_B/CT4_MAT3/CT0_MAT2/FLEXIO0_D23"/>
+                  <pin peripheral="GPIO2" signal="GPIO, 20" pin_num="N8" pin_signal="P2_20/TRIG_IN8/LPSPI1_PCS2/CT2_MAT0/FLEXIO0_D28"/>
+                  <pin peripheral="GPIO2" signal="GPIO, 19" pin_num="M8" pin_signal="P2_19/TRIG_OUT5/CT3_MAT3/FLEXIO0_D27"/>
+                  <pin peripheral="GPIO2" signal="GPIO, 17" pin_num="M7" pin_signal="P2_17/TRIG_IN9/LPSPI1_PCS0/LPUART1_CTS_B/CT3_MAT1/CT0_MAT3/FLEXIO0_D25"/>
+               </pins>
+            </function>
+         </functions_list>
+      </pins>
+      <clocks name="Clocks" version="20.0" enabled="true" update_project_code="true">
+         <clocks_profile>
+            <processor_version>26.03.20</processor_version>
+         </clocks_profile>
+         <clock_configurations>
+            <clock_configuration name="BOARD_BootClockRUN" id_prefix="" prefix_user_defined="false">
+               <description></description>
+               <options/>
+               <dependencies>
+                  <dependency resourceType="SWComponent" resourceId="platform.drivers.common" description="Clocks initialization requires the COMMON Driver in the project." problem_level="2" source="Clocks:BOARD_BootClockRUN">
+                     <feature name="enabled" evaluation="equal" configuration="cm33_core0">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="SWComponent" resourceId="platform.drivers.clock" description="Clocks initialization requires the CLOCK Driver in the project." problem_level="2" source="Clocks:BOARD_BootClockRUN">
+                     <feature name="enabled" evaluation="equal" configuration="cm33_core0">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+                  <dependency resourceType="SWComponent" resourceId="platform.drivers.mcx_spc" description="Clocks initialization requires the MCX_SPC Driver in the project." problem_level="2" source="Clocks:BOARD_BootClockRUN">
+                     <feature name="enabled" evaluation="equal" configuration="cm33_core0">
+                        <data>true</data>
+                     </feature>
+                  </dependency>
+               </dependencies>
+               <clock_sources/>
+               <clock_outputs>
+                  <clock_output id="CLK_1M_clock.outFreq" value="1 MHz" locked="false" accuracy=""/>
+                  <clock_output id="CLK_48M_clock.outFreq" value="48 MHz" locked="false" accuracy=""/>
+                  <clock_output id="CPU_clock.outFreq" value="48 MHz" locked="false" accuracy=""/>
+                  <clock_output id="FREQME_reference_clock.outFreq" value="12 MHz" locked="false" accuracy=""/>
+                  <clock_output id="FREQME_target_clock.outFreq" value="12 MHz" locked="false" accuracy=""/>
+                  <clock_output id="FRO_12M_clock.outFreq" value="12 MHz" locked="false" accuracy=""/>
+                  <clock_output id="FRO_HF_DIV_clock.outFreq" value="48 MHz" locked="false" accuracy=""/>
+                  <clock_output id="FRO_HF_clock.outFreq" value="48 MHz" locked="false" accuracy=""/>
+                  <clock_output id="MAIN_clock.outFreq" value="48 MHz" locked="false" accuracy=""/>
+                  <clock_output id="Slow_clock.outFreq" value="12 MHz" locked="false" accuracy=""/>
+                  <clock_output id="System_clock.outFreq" value="48 MHz" locked="false" accuracy=""/>
+                  <clock_output id="TRACE_clock.outFreq" value="48 MHz" locked="false" accuracy=""/>
+                  <clock_output id="UTICK_clock.outFreq" value="1 MHz" locked="false" accuracy=""/>
+                  <clock_output id="WWDT0_clock.outFreq" value="1 MHz" locked="false" accuracy=""/>
+               </clock_outputs>
+               <clock_settings/>
+               <called_from_default_init>true</called_from_default_init>
+            </clock_configuration>
+         </clock_configurations>
+      </clocks>
+      <dcdx name="DCDx" version="4.0" enabled="false" update_project_code="true">
+         <dcdx_profile>
+            <processor_version>N/A</processor_version>
+         </dcdx_profile>
+         <dcdx_configurations/>
+      </dcdx>
+      <periphs name="Peripherals" version="15.0" enabled="true" update_project_code="true">
+         <peripherals_profile>
+            <processor_version>26.03.20</processor_version>
+         </peripherals_profile>
+         <functional_groups>
+            <functional_group name="BOARD_InitPeripherals" uuid="85a3ed88-4981-468b-8232-bc6edbdc40ef" called_from_default_init="true" id_prefix="" core="cm33_core0">
+               <description></description>
+               <options/>
+               <dependencies/>
+               <instances>
+                  <instance name="NVIC" uuid="b0517eb0-d2b3-4c40-9977-392df948e6ca" type="nvic" type_id="nvic" mode="general" peripheral="NVIC" enabled="true" comment="" custom_name_enabled="false" editing_lock="false">
+                     <config_set name="nvic">
+                        <array name="interrupt_table"/>
+                        <array name="interrupts"/>
+                     </config_set>
+                  </instance>
+               </instances>
+            </functional_group>
+         </functional_groups>
+         <components>
+            <component name="system" uuid="43ebe703-cae2-44cb-98f9-7f0afa6eeaa4" type_id="system">
+               <config_set_global name="global_system_definitions">
+                  <setting name="user_definitions" value=""/>
+                  <setting name="user_includes" value=""/>
+                  <setting name="global_init" value=""/>
+               </config_set_global>
+            </component>
+            <component name="gpio_adapter_common" uuid="4bf8f6c2-3553-4233-8fe2-752fa6208dda" type_id="gpio_adapter_common">
+               <config_set_global name="global_gpio_adapter_common" quick_selection="default"/>
+            </component>
+            <component name="generic_can" uuid="35bc2317-a59a-4ad1-9fa6-e042eb4a3042" type_id="generic_can">
+               <config_set_global name="global_can"/>
+            </component>
+            <component name="generic_enet" uuid="32128892-62b7-4707-8418-19db320c52a1" type_id="generic_enet">
+               <config_set_global name="global_enet"/>
+            </component>
+            <component name="msg" uuid="8d84a9b1-973e-4489-b81f-b88235fb029f" type_id="msg">
+               <config_set_global name="global_messages"/>
+            </component>
+            <component name="uart_cmsis_common" uuid="6107332f-90f2-42c6-8b9c-0129f4533866" type_id="uart_cmsis_common">
+               <config_set_global name="global_USART_CMSIS_common" quick_selection="default"/>
+            </component>
+            <component name="generic_uart" uuid="e0bd07bf-65e0-4dd2-a2b0-fdc5e4a9f1fa" type_id="generic_uart">
+               <config_set_global name="global_uart"/>
+            </component>
+         </components>
+      </periphs>
+      <tee name="TEE" version="12.0" enabled="false" update_project_code="true">
+         <tee_profile>
+            <processor_version>N/A</processor_version>
+         </tee_profile>
+      </tee>
+   </tools>
+</configuration>

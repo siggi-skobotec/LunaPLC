@@ -1,0 +1,99 @@
+##################################
+# C++
+CONFIG_CPP=y
+CONFIG_STD_CPP17=y
+CONFIG_GLIBCXX_LIBCPP=y
+
+##################################
+# C library / printf
+CONFIG_PICOLIBC=y
+CONFIG_PICOLIBC_IO_FLOAT=y
+
+##################################
+# Debugging
+CONFIG_ASSERT=y
+CONFIG_WATCHDOG=n
+
+##################################
+# Logging / Console
+CONFIG_PRINTK=y
+CONFIG_CONSOLE=y
+CONFIG_UART_CONSOLE=y
+
+CONFIG_LOG=y
+CONFIG_LOG_BACKEND_UART=y
+CONFIG_LOG_MODE_DEFERRED=y
+
+##################################
+# Keine Shell im Moment
+CONFIG_SHELL=n
+CONFIG_SHELL_BACKEND_SERIAL=n
+
+##################################
+# Grund-APIs
+CONFIG_GPIO=y
+
+CONFIG_COUNTER=y
+
+CONFIG_ADC=y
+CONFIG_ADC_ASYNC=y
+CONFIG_I2C=y
+
+##################################
+# Flash / Image Management
+CONFIG_FLASH=y
+CONFIG_FLASH_MAP=y
+CONFIG_FLASH_PAGE_LAYOUT=y
+CONFIG_IMG_MANAGER=y
+CONFIG_STREAM_FLASH=y
+CONFIG_NET_BUF=y
+
+##################################
+# MCUboot-App
+CONFIG_BOOTLOADER_MCUBOOT=y
+
+##################################
+# USB Device Next
+CONFIG_USB_DEVICE_STACK_NEXT=y
+CONFIG_USBD_CDC_ACM_CLASS=y
+CONFIG_USBD_CDC_ACM_LOG_LEVEL_OFF=y
+CONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT=y
+
+CONFIG_USB_DEVICE_STACK=n
+
+##################################
+# UART
+CONFIG_UART_LINE_CTRL=y
+CONFIG_SHELL=n
+CONFIG_SHELL_BACKEND_SERIAL=n
+
+
+##################################
+# MCUmgr / SMP über UART-artiges Device
+CONFIG_MCUMGR=y
+CONFIG_MCUMGR_TRANSPORT_UART=y
+CONFIG_MCUMGR_GRP_IMG=y
+CONFIG_MCUMGR_GRP_OS=y
+CONFIG_UART_MCUMGR=y
+
+CONFIG_BASE64=y
+CONFIG_CRC=y
+CONFIG_ZCBOR=y
+CONFIG_REBOOT=y
+
+CONFIG_MCUMGR_TRANSPORT_UART_MTU=512
+CONFIG_MCUMGR_TRANSPORT_NETBUF_SIZE=512
+
+################################################################################
+CONFIG_FPU=y
+CONFIG_FPU_SHARING=y
+
+CONFIG_CBPRINTF_FP_SUPPORT=y
+
+CONFIG_SENSOR=y
+CONFIG_LPADC_TEMP40=y
+
+#CONFIG_SENSOR_LOG_LEVEL_DBG=y
+#CONFIG_ADC_LOG_LEVEL_DBG=y
+#CONFIG_LOG_MODE_IMMEDIATE=y
+

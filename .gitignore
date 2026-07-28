@@ -1,0 +1,29 @@
+# Build-Ausgaben
+/build/
+/build-*/
+**/build/
+**/build-*/
+
+# Werkzeuge und IDE
+/.cache/
+/.vscode/ipch/
+/languageServer-log/
+**/languageServer-log/
+compile_commands.json
+
+# Python
+/.venv/
+__pycache__/
+*.pyc
+
+# Protokolle
+*.log
+
+# Lokale und vertrauliche Daten
+/1.Workspace/
+/private/
+/secrets/
+
+# Private Signierschlüssel
+/src/config/keys/private/
+/src/config/bootloader/keys/private/

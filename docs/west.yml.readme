@@ -1,0 +1,21 @@
+Ethernet              → Zephyr intern
+Webserver             → Zephyr intern, ggf. mbedtls für HTTPS
+UART-Konsole          → Zephyr intern
+Bootloader / Update   → mcuboot
+USB                   → Zephyr intern
+UART over USB         → Zephyr intern, CDC ACM
+UART-Dateitransfer    → Zephyr intern / eigenes Protokoll / Shell / mcumgr
+SPI-Flash             → Zephyr intern, littlefs sinnvoll
+I2C-EEPROM            → Zephyr intern / eigener Device-Layer
+I2C / UART / CAN / SPI→ Zephyr intern
+SD-Card / FAT32       → fatfs
+eInk über SPI         → Zephyr Display-API, Waveshare Shield, optional lvgl
+
+
+
+mcuboot  -> Bootloader und Firmware-Update
+mbedtls  -> TLS / HTTPS / Crypto
+littlefs -> SPI-Flash-Dateisystem
+fatfs    -> SD-Karte / FAT32
+lvgl     -> optionale Display-/UI-Schicht
+open-amp -> spätere Multi-Core-/RPMsg-Kommunikation

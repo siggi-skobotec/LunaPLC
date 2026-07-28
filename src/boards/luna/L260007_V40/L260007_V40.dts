@@ -1,0 +1,324 @@
+/*
+ * Copyright (c) 2026
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+
+#include <nxp/mcx/nxp_mcxa156.dtsi>
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/adc/mcux-lpadc.h>
+#include "L260007_V40-pinctrl.dtsi"
+#include "L260007_V40-extra-uarts.dtsi"
+#include "L260007_V40-adc.dtsi"
+
+/*
+ * Required MCUX LPADC ref mux value:
+ * ADC_REF_EXTERNAL0 shall use VREFH, not the default supply reference.
+ */
+#define LUNA_LPADC_REF_VREFH_ADVREF 0
+
+/ {
+    model = "Luna L260007_V40";
+    compatible = "luna,L260007_V40", "nxp,mcxa156", "nxp,mcx";
+
+    aliases
+    {
+        lunartos-1khztimer      = &ctimer0;
+        lunartos-statusled      = &led_status_0;
+
+        thermo-shdn             = &thermo_shdn_gpio;
+        thermo-cal              = &thermo_cal_gpio;
+        thermo-gs               = &thermo_gs_gpio;
+
+        mcu-temp                = &temp0;
+
+        luna-debug-uart0        = &lpuart0;
+        luna-desab-uart2        = &lpuart2;
+        
+        eeprom-0 = &calib_eeprom;
+
+        /*
+         * CDC ACM debug UART.
+         *
+         * In this temporary bring-up configuration this device is used by the
+         * Zephyr UART log backend. Do not also attach the Luna cUART class to it.
+         */
+        //luna-debug-usb-uart0    = &cdc_acm_uart0;
+    };
+
+    chosen
+    {
+        zephyr,sram                    = &sram0;
+        zephyr,flash                   = &flash;
+        zephyr,flash-controller        = &fmu;
+        zephyr,code-partition          = &slot0_partition;
+        zephyr,system-timer-companion  = &lptmr0;
+
+        /*
+         * Keep printk / console on the native UART.
+         * This remains the fallback diagnostics channel.
+         */
+        zephyr,console                 = &lpuart0;
+
+        /*
+         * LOG_INF / LOG_WRN / LOG_ERR go to both:
+         *   - lpuart0
+         *   - cdc_acm_uart0
+         *
+         * This is intentionally simple for bring-up.
+         */
+        zephyr,log-uart                = &luna_log_uarts;
+    };
+
+    luna_log_uarts: luna_log_uarts
+    {
+        compatible = "zephyr,log-uart";
+        status = "okay";
+        uarts = <&lpuart0>;
+    };
+
+    leds
+    {
+        compatible = "gpio-leds";
+
+        led_status_0: ledstatus0
+        {
+            gpios = <&gpio3 0 GPIO_ACTIVE_HIGH>;
+            label = "Status LED";
+        };
+    };
+
+    zephyr_user: zephyr,user
+    {
+        io-channels = <&lpadc0 0>, <&lpadc0 1>, <&lpadc0 2>;
+        io-channel-names =
+            "ain0_ch0_system24v",
+            "ain0_ch2_thermo",
+            "adc0_ch_temp";
+    };
+};
+
+&lpadc0
+{
+    status = "okay";
+
+    pinctrl-0 = <&pinmux_lpadc0>;
+    pinctrl-names = "default";
+
+    /*
+     * These properties define how the reg property of child nodes is encoded.
+     * LPADC channel nodes are addressed by logical channel index, not by MMIO
+     * address.
+     */
+    #address-cells = <1>;
+    #size-cells = <0>;
+
+    /*
+     * Hardware reference selection for MCUX LPADC.
+     *
+     * Do not confuse this with zephyr,reference in the channel nodes:
+     * - zephyr,reference = ADC_REF_EXTERNAL0 declares the ADC API reference type
+     * - voltage-ref selects the actual LPADC hardware reference mux
+     *
+     * On L260007_V40:
+     *   LUNA_LPADC_REF_VREFH_ADVREF = external REF320 2.048 V on ADVREF/VREFH
+     */
+    voltage-ref = <LUNA_LPADC_REF_VREFH_ADVREF>;
+
+    ain0_ch0_system24v: channel@0
+    {
+        reg                     = <0>;
+        zephyr,gain             = "ADC_GAIN_1";
+        zephyr,input-positive   = <MCUX_LPADC_CH0A>;
+        LUNA_ADC_DEFAULTS
+    };
+
+    ain0_ch2_thermo: channel@1
+    {
+        reg                     = <1>;
+        zephyr,gain             = "ADC_GAIN_1";
+        zephyr,input-positive   = <MCUX_LPADC_CH2A>;
+        LUNA_ADC_DEFAULTS
+    };
+
+    adc0_ch_temp: channel@2
+    {
+        reg                     = <2>;
+        zephyr,gain             = "ADC_GAIN_1";
+        zephyr,input-positive   = <MCUX_LPADC_CH26A>;
+        zephyr,reference        = "ADC_REF_EXTERNAL0";
+        zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+        zephyr,resolution       = <16>;
+        zephyr,oversampling     = <10>;
+    };
+};
+
+&temp0
+{
+    status = "okay";
+    io-channels = <&lpadc0 2>;
+};
+
+&lpadc1
+{
+    status = "disabled";
+};
+
+&flash
+{
+    partitions
+    {
+        compatible = "fixed-partitions";
+        #address-cells = <1>;
+        #size-cells = <1>;
+
+        boot_partition: 	partition@00000
+        {
+            label = "mcuboot";
+            reg = <0x00000000 0x00020000>;
+        };
+
+        slot0_partition: 	partition@20000
+        {
+            label = "image-0";
+            reg = <0x00020000 0x0006C000>;
+        };
+
+        slot1_partition: 	partition@8C000
+        {
+            label = "image-1";
+            reg = <0x0008C000 0x0006C000>;
+        };
+
+        scratch_partition: 	partition@F8000
+        {
+            label = "image-scratch";
+            reg = <0x000F8000 0x00008000>;
+        };
+    };
+};
+
+&cpu0
+{
+    clock-frequency = <96000000>;
+};
+
+&lpuart0
+{
+    status = "okay";
+    current-speed = <115200>;
+    pinctrl-0 = <&pinmux_lpuart0>;
+    pinctrl-names = "default";
+};
+
+&lpuart1
+{
+    status = "disabled";
+};
+
+&lpuart2
+{
+    status = "okay";
+    current-speed = <115200>;
+    pinctrl-0 = <&pinmux_lpuart2>;
+    pinctrl-names = "default";
+};
+
+/*
+ * Uses OS timer as the kernel timer.
+ * This mirrors the simple MCXA156 board setup style.
+ */
+&lptmr0
+{
+    status = "okay";
+};
+
+&ostimer0
+{
+    status = "okay";
+};
+
+&ctimer0
+{
+    status = "okay";
+    clk-source = <0>;
+    prescale = <0>;
+};
+
+&gpio0
+{
+    status = "okay";
+};
+
+&gpio1
+{
+    status = "okay";
+};
+
+&gpio2
+{
+    status = "okay";
+};
+
+&gpio3
+{
+    status = "okay";
+};
+
+&gpio4
+{
+    status = "okay";
+};
+
+
+/* I2C configurations */
+&lpi2c2
+{
+    status = "okay";
+    pinctrl-0 = <&pinmux_lpi2c2>;
+    pinctrl-names = "default";
+
+    tmp117@48
+    {
+        compatible = "ti,tmp117";
+        reg = <0x48>;
+        label = "TMP117";
+    };
+    
+    calib_eeprom: eeprom@50
+    {
+        compatible = "atmel,at24";
+        status = "okay";
+        reg = <0x50>;
+        size = <2048>;         // FT24C16A: 2048 Byte
+        pagesize = <16>;
+        address-width = <8>;   // 1 explizites Adressbyte; Rest via I2C-Adress-Overflow
+        timeout = <5>;         // tWR max. lt. Datenblatt
+    };
+  
+};
+
+/*
+ * Temporary USB bring-up configuration:
+ *
+ * One single CDC ACM UART only.
+ *
+ * This is compatible with CONFIG_CDC_ACM_SERIAL_INITIALIZE_AT_BOOT=y.
+ * Do not add cdc_acm_uart1 / cdc_acm_uart2 here until the USB stack is moved
+ * to explicit manual initialization.
+ */
+ 
+ /*
+zephyr_udc0: &usb
+{
+    status = "okay";
+    num-bidir-endpoints = <8>;
+
+    cdc_acm_uart0: cdc_acm_uart0
+    {
+        compatible = "zephyr,cdc-acm-uart";
+        label = "LUNA_LOG";
+    };
+};
+//*/

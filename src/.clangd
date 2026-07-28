@@ -1,0 +1,6 @@
+CompileFlags:
+  CompilationDatabase: "../build/L260007_v40/app/"
+  Remove:
+    - -fno-reorder-functions
+    - -fno-printf-return-value
+    - -mfp16*

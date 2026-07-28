@@ -1,0 +1,9 @@
+# Copyright (c) 2026
+# SPDX-License-Identifier: Apache-2.0
+
+config BOARD_L260007_V40
+	select SOC_MCXA156
+	select SOC_PART_NUMBER_MCXA156VPJ
+	select BOARD_EARLY_INIT_HOOK
+	
+	

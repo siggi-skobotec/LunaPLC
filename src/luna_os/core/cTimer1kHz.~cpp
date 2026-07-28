@@ -1,0 +1,101 @@
+/*
+ * cTimer1kHz.cpp
+ *
+ *  Created on: 20.05.2026
+ *      Author: skoda
+ */
+
+
+
+#include "cTimer1kHz.hpp"
+#include "zephyr/drivers/counter.h"
+
+#include <zephyr/sys/printk.h>
+#include "../cLuna.hpp"
+
+#define LUNARTOS_TIMER_NODE DT_ALIAS(lunartos_1khztimer)
+static const struct device *const 
+							LunaRTOS_1kHz_timer = DEVICE_DT_GET(LUNARTOS_TIMER_NODE);
+
+
+K_SEM_DEFINE(luna_1khz_sem, 0, 255);							
+
+							
+static void LunaRTOS_1kHz_callback(const struct device *dev, void *user_data)
+{
+	ARG_UNUSED(dev);
+	
+	nsLunaRTOS::cTimer_1kHz* timer = static_cast<nsLunaRTOS::cTimer_1kHz*>(user_data);
+	timer->handle_interrupt();
+}
+
+void nsLunaRTOS::cTimer_1kHz::handle_interrupt()
+{
+	this->timer_1kHz_event_pending++;
+//	sgLuna->__inc_ms();
+	k_sem_give(&luna_1khz_sem);
+}
+
+void nsLunaRTOS::cTimer_1kHz::setup()
+{
+	// Zephyr API compatibility: int is commonly used for error codes
+	int ret;
+	
+	if (!device_is_ready(LunaRTOS_1kHz_timer))
+	{
+	    printk("LunaRTOS 1kHz timer not ready\n");
+	    return;
+	}
+
+	const uint32_t timer_frequency = counter_get_frequency(LunaRTOS_1kHz_timer);
+
+	printk("LunaRTOS timer frequency: %u Hz\n", timer_frequency);
+
+	if (timer_frequency == 0U)
+	{
+	    printk("LunaRTOS timer frequency invalid\n");
+	    return;
+	}		
+
+	const uint32_t ticks_per_ms = timer_frequency / 1000U;
+
+	if (ticks_per_ms == 0U)
+	{
+	    printk("LunaRTOS timer frequency too low\n");
+	    return;
+	}
+
+	if ((timer_frequency % 1000U) != 0U)
+	{
+	    printk("Warning: timer frequency not cleanly divisible by 1000\n");
+	}
+
+	const struct counter_top_cfg top_cfg =
+	{
+	    .ticks = ticks_per_ms - 1U,
+	    .callback = LunaRTOS_1kHz_callback,
+	    .user_data = this,
+	    .flags = 0,
+	};
+
+	ret = counter_set_top_value(LunaRTOS_1kHz_timer, &top_cfg);
+	if (ret != 0) {
+	    printk("counter_set_top_value failed: %d\n", ret);
+	    return;
+	}
+
+	ret = counter_start(LunaRTOS_1kHz_timer);
+	if (ret != 0) {
+	    printk("counter_start failed: %d\n", ret);
+	    return;
+	}
+
+	printk("LunaRTOS 1kHz timer started, ticks_per_ms=%u\n", ticks_per_ms);	 //*/
+}
+
+uint8_t nsLunaRTOS::cTimer_1kHz::recall_pending()
+{
+	uint8_t ret = this->timer_1kHz_event_pending;
+	this->timer_1kHz_event_pending = 0;
+	return ret; 
+}

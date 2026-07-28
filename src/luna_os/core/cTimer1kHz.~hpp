@@ -1,0 +1,33 @@
+/*
+ * cTimer1kHz.h
+ *
+ *  Created on: 20.05.2026
+ *      Author: skoda
+ */
+
+#ifndef LUNA_OS_OS_CORE_CTIMER1KHZ_H_
+#define LUNA_OS_OS_CORE_CTIMER1KHZ_H_
+
+#include <zephyr/kernel.h>
+
+namespace nsLunaRTOS
+{
+	// Forward declaration to avoid including cLuna.hpp here.
+	// The implementation file includes the full definition where needed.
+	class cTimer_1kHz
+	{
+	private:
+		uint8_t 			 timer_1kHz_event_pending;
+		
+	public:
+		uint8_t recall_pending();
+	
+		void setup();
+	
+		void handle_interrupt();
+	};
+}
+
+
+
+#endif /* LUNA_OS_OS_CORE_CTIMER1KHZ_H_ */

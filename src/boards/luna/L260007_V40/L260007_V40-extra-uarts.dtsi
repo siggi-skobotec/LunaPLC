@@ -1,0 +1,33 @@
+/*
+ * Additional LPUART instances for Luna L260007 / MCXA156VPJ.
+ *
+ * The base Zephyr MCXA156 SoC description may not expose all LPUART
+ * instances available on the MCU. These nodes extend the SoC description
+ * for this board.
+ */
+
+&{/soc} {
+    lpuart2: lpuart@400a1000 {
+		compatible = "nxp,lpuart";
+		reg = <0x400a1000 0x1000>;
+		interrupts = <33 0>;
+		clocks = <&syscon MCUX_LPUART2_CLK>;
+		status = "disabled";
+	};
+
+	lpuart3: lpuart@400a2000 {
+		compatible = "nxp,lpuart";
+		reg = <0x400a2000 0x1000>;
+		interrupts = <34 0>;
+		clocks = <&syscon MCUX_LPUART3_CLK>;
+		status = "disabled";
+	};
+
+	lpuart4: lpuart@400a3000 {
+		compatible = "nxp,lpuart";
+		reg = <0x400a3000 0x1000>;
+		interrupts = <35 0>;
+		clocks = <&syscon MCUX_LPUART4_CLK>;
+		status = "disabled";
+	};
+};
