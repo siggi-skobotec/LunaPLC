@@ -1,19 +1,28 @@
 #set(LUNAOS_ROOT ${../CMAKE_CURRENT_LIST_DIR})
-get_filename_component(LUNARTOS_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-
-set(CONF_FILE ${LUNARTOS_ROOT}/config/luna_base.conf)
-
-set(SB_CONF_FILE
-    ${LUNARTOS_ROOT}/config/luna_sysbuild.conf
-    CACHE STRING "Luna sysbuild config"
+get_filename_component(
+    LUNA_RTOS_ROOT
+    "${CMAKE_CURRENT_LIST_DIR}/.."
+    ABSOLUTE
 )
 
-set(mcuboot_EXTRA_CONF_FILE
-    ${LUNARTOS_ROOT}/config/luna_mcuboot_debug.conf
-    CACHE STRING "Extra MCUboot config fragment"
+set(
+    CONF_FILE
+    "${LUNA_RTOS_ROOT}/config/luna_base.conf"
 )
 
-list(APPEND BOARD_ROOT ${LUNARTOS_ROOT})
+# Generate compile_commands.json for IDE and language-server integration.
+#
+# This must be set in the actual Zephyr application build, not in the
+# outer Sysbuild project.
+set(
+    CMAKE_EXPORT_COMPILE_COMMANDS
+    ON
+    CACHE BOOL
+    "Generate compile_commands.json for IDE integration"
+)
 
-find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
+find_package(
+    Zephyr REQUIRED
+    HINTS $ENV{ZEPHYR_BASE}
+)
 

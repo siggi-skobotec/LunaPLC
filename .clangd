@@ -1,5 +1,5 @@
 CompileFlags:
-  CompilationDatabase: "../build/L260007_v40/app/"
+  CompilationDatabase: "../build/L260007_V40/sb/M33_C0"
   Remove:
     - -fno-reorder-functions
     - -fno-printf-return-value

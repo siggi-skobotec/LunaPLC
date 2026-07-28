@@ -1,16 +1,35 @@
 #!/usr/bin/env bash
-set -e
-ROOT="${PWD}"
+set -euo pipefail
+
+SCRIPT_DIR="$(
+    cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+    pwd
+)"
+
+LUNA_SRC_ROOT="$(
+    cd -- "${SCRIPT_DIR}/.."
+    pwd
+)"
+
+if ! WORKSPACE_ROOT="$(west topdir 2>/dev/null)"; then
+    echo "Fehler: Das Skript befindet sich nicht in einem initialisierten West-Workspace." >&2
+    exit 1
+fi
+
+APP_DIR="${LUNA_SRC_ROOT}/src/apps/L260007_V40/MCX_A156VPJ/M33_C0"
+BUILD_DIR="${WORKSPACE_ROOT}/build/L260007_V40/sb"
+
+if [[ ! -f "${APP_DIR}/CMakeLists.txt" ]]; then
+    echo "Fehler: Keine CMakeLists.txt gefunden:" >&2
+    echo "  ${APP_DIR}/CMakeLists.txt" >&2
+    exit 1
+fi
 
 west build \
-  -p always \
-  --sysbuild \
-  -b L260007_V40 \
-  -d build/L260007_v40/sb \
-  src/apps/L260007_V40/MCX_A156VPJ/M33_C0/ \
-  -- \
-  -DBOARD_ROOT=${ROOT}/src \
-  -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
-  -DSB_CONF_FILE=${ROOT}/src/config/luna_sysbuild.conf \
-  -Dmcuboot_EXTRA_CONF_FILE=${ROOT}/src/config/luna_mcuboot_debug.conf \
-  -Dmcuboot_EXTRA_DTC_OVERLAY_FILE=/home/skoda/Projekte/Luna/2026-05-11/Luna_v0.1/src/boards/luna/L260007_V40/luna_mcuboot.overlay  \
+    --pristine=always \
+    --sysbuild \
+    -b L260007_V40 \
+    -d "${BUILD_DIR}" \
+    "${APP_DIR}" #\
+#    -- \
+#    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON

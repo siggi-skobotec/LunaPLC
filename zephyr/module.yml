@@ -1,8 +1,6 @@
 name: luna-rtos
 
 build:
-  cmake: .
-
   settings:
     board_root: src
     dts_root: src

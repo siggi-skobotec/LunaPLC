@@ -21,7 +21,7 @@
 #include "luna_os/SPS/Device/Input/cADC.h"
 #include "luna_os/SPS/Device/Input/cI2C_TMP117.h"
 
-#include "inc/tools.h"
+#include "common/tools.h"
 
 #include "zephyr/logging/log.h"
 LOG_MODULE_REGISTER(LunaRTOS_app, LOG_LEVEL_DBG); 
