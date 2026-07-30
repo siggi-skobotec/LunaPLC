@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lunaRTOS version="0.1">
+    <board id="L260007_V40" version="4.0">
+        <company>SkoBoTec UG</company>
+        <author>Siegurt Skoda</author>
+        <licence>CERN-OHL-P-2.0</licence>
+        <summary>Compact thermocouple interface with DeSAB communication.</summary>
+        <desc>Ultra-compact universal thermocouple board (2€ coin size). Wide supply range (4.5V–60V), DeSAB data bus, and internal PLC logic for evaluation and conversion.</desc>
+        <processor id="MCXA156_0" vendor="NXP" family="MCX" model="A156" vendor_id="MCXA156VMP" package="BGA112" footprint="BGA112C50P13X13_700X700X98" desc="main mcu" mouser="771-MCXA156VMP" zephyr-soc="mcxa156">
+            <core id="C0_M33F" name="C0" typ="M33F" desc="main core">
+				<architecture>Cortex-M33</architecture>            
+                <fpu>true</fpu>
+                <software type="firmware" build-management="luna">Ubuntu LTS</software>
+            </core>
+        </processor>
+    </board>
+</lunaRTOS>
+

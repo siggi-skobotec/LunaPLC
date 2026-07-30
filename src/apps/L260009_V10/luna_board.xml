@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lunaRTOS luna-version="0.1" schema-version="0.1">
+    <board id="L260009_V10" rev="1.0">
+        <company>SkoBoTec UG</company>
+        <author>Siegurt Skoda</author>
+        <summary>NOx sensor platform for customer</summary>
+        <desc>NOx sensor platform for customer 'KWK-Service'. Features 24V/15A supply, power monitoring, 10x NOx via CAN bus, 10x DeSAB ports (e.g., for thermocouple sensors), and 2x DeSAB expansion ports. Includes one interface for a Toradex Verdin platform running a Linux server with Ethernet connectivity.</desc>
+        <processor id="N947a" vendor="NXP" family="MCX" model="N947" mpn="MCXN947VDFT" package="BGA184" footprint="BGA184C50P17X17_900X900X98" role="PLC Manager" desc="PLC management processor" zephyr-soc="mcxn947" zephyr-primary-core="C0_M33F">
+            <orders>
+                <order supplier="Mouser" sku="771-MCXN947VDFT"/>
+                <order supplier="LCSC" sku="C22386957"/>
+            </orders>
+            <core id="C0_M33F" name="C0" desc="PLC Manager" zephyr-cluster="cpu0">
+                <architecture>Cortex-M33</architecture>
+                <fpu>true</fpu>
+                <software type="firmware" build-management="luna">LunaRTOS</software>
+            </core>
+            <core id="C1_M33" name="C1" desc="Webserver" zephyr-cluster="cpu1">
+                <architecture>Cortex-M33</architecture>
+                <fpu>false</fpu>
+                <software type="firmware" build-management="luna">LunaRTOS</software>
+            </core>
+        </processor>
+        <processor id="E31Ba" vendor="NXP" family="MCX" model="E31B" mpn="MCXE31BMPB" package="HDQFP-172" role="Sensor Busmaster" desc="Sensor Busmaster" zephyr-soc="mcxe31b">
+            <documents>
+                <document type="datasheet" url="https://www.nxp.com/docs/en/data-sheet/MCXEP172M160FB0.pdf"/>
+                <document type="schematic" path="doc/L230009_V10_schematic.pdf"/>
+            </documents>
+            <orders>
+                <order supplier="LCSC" sku="C50289626"/>
+            </orders>
+            <core id="C0_M7F" name="C0" desc="main core">
+                <architecture>Cortex-M7</architecture>
+                <fpu>true</fpu>
+                <software type="firmware" build-management="luna">LunaRTOS</software>
+            </core>
+        </processor>
+        <module id="server-module_a" vendor="Toradex" model="Verdin i.MX 8M Plus" role="server">
+            <connector type="MXM3" contacts="260"/>
+            <processor id="iMX8p_a" vendor="NXP" family="i.MX" model="8M Plus" desc="Webserver, Datensenke" zephyr-soc="mimx8ml8">
+                <core id="A53_C0" desc="Server">
+                    <architecture>Cortex-A53</architecture>
+                    <software type="os">Ubuntu LTS</software>
+                    <external />
+                </core>
+                <core id="A53_C1" desc="Server">
+                    <architecture>Cortex-A53</architecture>
+                    <software type="os">Ubuntu LTS</software>
+                    <external />
+                </core>
+                <core id="M7F_C0" desc="MCU/CPU bridge" zephyr-cluster="m7">
+                    <architecture>Cortex-M7</architecture>
+                    <fpu>true</fpu>
+                    <software type="firmware" build-management="luna">Ubuntu LTS</software>
+                </core>
+            </processor>
+        </module>
+    </board>
+</lunaRTOS>
