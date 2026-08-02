@@ -1,8 +1,27 @@
 # Build-Ausgaben
-/build/
-/build-*/
 **/build/
 **/build-*/
+
+# Eclipse / CDT / PyDev
+/.project
+/.cproject
+/.pydevproject
+/.settings/
+/.externalToolBuilders/
+/.metadata/
+
+# Werkzeuge und IDE VS-Code
+/.cache/
+/.vscode/
+/languageServer-log/
+**/languageServer-log/
+compile_commands.json
+
+# Editor backups / swap files
+*.kate-swp
+*.swp
+*.swo
+*~
 
 # Werkzeuge und IDE
 /.cache/

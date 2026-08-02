@@ -1,9 +1,0 @@
-additional_options=--log\=error
-background_index=true
-clangd_path=/usr/bin/clangd
-completion_style=detailed
-eclipse.preferences.version=1
-pretty_print=true
-query_driver=/home/skoda/zephyr-sdk-1.0.1/gnu/arm-zephyr-eabi/bin/arm-zephyr-eabi-*
-set_compilation_database=true
-use_tidy=true

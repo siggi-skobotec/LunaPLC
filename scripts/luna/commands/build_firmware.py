@@ -253,7 +253,10 @@ def resolve_build_target(
     )
 
     board_root = (context.repository / "src").resolve()
-    build_directory = (context.repository / "build").resolve()
+    
+    # The Luna workspace root is the parent directory of the luna-plc repository.
+    # Keep generated build files outside the Git-managed source repository.    
+    build_directory = (context.repository.parent / "build").resolve()
 
     sysbuild_images: tuple[SysbuildImage, ...] = ()
     sysbuild_image_file: Path | None = None

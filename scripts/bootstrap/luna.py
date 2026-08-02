@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 
-BOOTSTRAP_VERSION = "0.2.2"
+BOOTSTRAP_VERSION = "0.2.3"
 BOOTSTRAP_API = 2
 STATE_SCHEMA = 1
 
@@ -49,8 +49,8 @@ MIN_GIT = (2, 30, 0)
 MIN_WEST = (1, 4, 0)
 WEST_REQUIREMENT = "west>=1.4,<2"
 
-REPOSITORY_URL = "https://codeberg.org/sskoda_skobotec/luna-rtos.git"
-REPOSITORY_DIR = "luna-rtos"
+REPOSITORY_URL = "https://codeberg.org/sskoda_skobotec/luna-plc.git"
+REPOSITORY_DIR = "luna-plc"
 MANIFEST_FILE = "west.yml"
 UPDATE_CHECK_DAYS = 7
 RESTART_REQUIRED = 75
