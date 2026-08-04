@@ -1,0 +1,21 @@
+/
+{
+	chosen {
+		zephyr,code-partition = &boot_partition;
+        zephyr,console = &lpuart_0;
+        zephyr,log-uart = &mcuboot_log_uart;
+	};
+	
+    mcuboot_log_uart: mcuboot_log_uart {
+        compatible = "zephyr,log-uart";
+        status = "okay";
+        uarts = <&lpuart_0>;
+    };
+};
+	
+&lpuart_0 {
+    status = "okay";
+    current-speed = <115200>;
+    pinctrl-0 = <&lpuart0_default>;
+    pinctrl-names = "default";
+};	

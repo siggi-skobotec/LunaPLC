@@ -1,0 +1,8 @@
+
+config BOARD_NXP_MCXE31X_BOOT_HEADER
+	bool "MCXE31x boot header support"
+	depends on BOARD_L260009_V10_MCXE31B
+	select SOC_NXP_MCXE31X_BOOT_HEADER
+	help
+	  Include the MCXE31x boot header required by the on-chip
+	  boot firmware to start the Cortex-M7 application core.
