@@ -18,10 +18,10 @@
 #include <zephyr/kernel.h>
 #include <zephyr/dfu/mcuboot.h>
 
-#define LUNARTOS_TIMER_NODE DT_ALIAS(lunartos_1khztimer)
+#define LUNAPLC_TIMER_NODE DT_ALIAS(lunaplc_1khztimer)
 
-static const struct device* const LunaRTOS_1kHz_timer =
-    DEVICE_DT_GET(LUNARTOS_TIMER_NODE);
+static const struct device* const LunaPLC_1kHz_timer =
+    DEVICE_DT_GET(LUNAPLC_TIMER_NODE);
  
 nsLunaRTOS::cScheduleEntry* nsLunaRTOS::cScheduleEntry::runTask(ecTaskQueue task_queue)
 {
@@ -266,7 +266,7 @@ void nsLunaRTOS::cScheduleManager::setup1kHzTimer()
 {
     int ret; 
 
-    this->timer_1khz_device = LunaRTOS_1kHz_timer;
+    this->timer_1khz_device = LunaPLC_1kHz_timer;
 
     k_sem_init(
         &this->timer_1khz_sem,

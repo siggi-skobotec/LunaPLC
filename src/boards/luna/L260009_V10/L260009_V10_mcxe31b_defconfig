@@ -1,0 +1,78 @@
+# Copyright (c) 2026
+# SPDX-License-Identifier: Apache-2.0
+
+################################################################################
+# Basic hardware APIs
+################################################################################
+
+CONFIG_GPIO=y
+CONFIG_ADC=y
+
+################################################################################
+# FPU
+################################################################################
+
+CONFIG_FPU=y
+CONFIG_FPU_SHARING=y
+
+################################################################################
+# Internal temperature sensor
+################################################################################
+
+CONFIG_SENSOR=n
+CONFIG_LPADC_TEMP40=n
+
+################################################################################
+# I2C EEPROM
+################################################################################
+
+CONFIG_I2C=n
+CONFIG_EEPROM=n
+CONFIG_EEPROM_AT24=n
+
+################################################################################
+# Timer
+################################################################################
+CONFIG_COUNTER=y
+
+################################################################################
+# Flash / Image Management / MCUboot application
+################################################################################
+
+CONFIG_FLASH=y
+CONFIG_FLASH_MAP=y
+CONFIG_SOC_FLASH_MCUX_C40=y
+
+# E31B Specific Flash Protection driver
+CONFIG_SOC_FLASH_MCUX_C40_APPLY_PROTECTION=y
+
+# Für spätere Implementierung von Flashen direkt aus LunaPLC
+CONFIG_IMG_MANAGER=y
+CONFIG_STREAM_FLASH=y
+
+################################################################################
+# MCUmgr disabled for now
+################################################################################
+
+CONFIG_MCUMGR=n
+CONFIG_MCUMGR_TRANSPORT_UART=n
+CONFIG_UART_MCUMGR=n
+CONFIG_NET_BUF=n
+
+# These are normally pulled in by MCUmgr/SMP.
+# Keep disabled for the simplified bring-up unless another module needs them.
+CONFIG_MCUMGR_GRP_IMG=n
+CONFIG_MCUMGR_GRP_OS=n
+
+################################################################################
+# MCU Specifig config
+################################################################################
+CONFIG_THREAD_STACK_INFO=y
+CONFIG_MAIN_STACK_SIZE=4096
+CONFIG_WATCHDOG=y
+
+# Memory Protection Unit
+CONFIG_ARM_MPU=y
+
+# MPU-basierter Schutz der Thread-Stacks
+CONFIG_HW_STACK_PROTECTION=y

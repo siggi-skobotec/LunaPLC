@@ -15,8 +15,7 @@ from .context import ContextError, RuntimeContext
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
 
-    # Parse first: subcommand help must work without loading the workspace,
-    # configuration, Git revision, or board cache.
+    # Parse first so command help works without loading the workspace or cache.
     namespace = parse_arguments(arguments)
     force_board_refresh = bool(getattr(namespace, "refresh_boards", False))
 
@@ -32,12 +31,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[Luna:error] {error}", file=sys.stderr)
         return 2
 
-    print(f"LunaRTOS manager {__version__} started successfully.")
+    print(f"Luna-PLC manager {__version__} started successfully.")
     if force_board_refresh:
         print(" + Luna board database reloaded")
     print(f" + usable Luna boards: {len(board_database)}")
 
-    return dispatch(namespace, board_database, context, config)
+    _ = config
+    return dispatch(namespace, board_database, context)
 
 
 if __name__ == "__main__":

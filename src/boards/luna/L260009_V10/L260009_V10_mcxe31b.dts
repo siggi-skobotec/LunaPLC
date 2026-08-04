@@ -1,0 +1,325 @@
+/*
+ * SkoBoTec KWK / MCX E31B board
+ *
+ * Minimal board bring-up for Zephyr 4.4.1.
+ * Hardware basis:
+ *   - MCXE31BMPB (HDQFP-172)
+ *   - 24 MHz FXOSC crystal
+ *   - 160 MHz Cortex-M7 core clock
+ *   - UART0 console on PTB1/PTB0
+ *   - four status LEDs
+ *   - ADC0 prepared for external 2.048 V reference
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+
+#include <nxp/mcx/nxp_mcxe31b.dtsi>
+#include <nxp/mcx/MCXE31BMPB-pinctrl.h>
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/
+{
+	model = "SkoBoTec KWK MCX E31B";
+	compatible = "nxp,mcxe31b";
+
+	aliases {
+		/* Used by samples/basic/blinky. */
+		led0 = &led_debug;
+		lunaplc-statusled = &led_info;
+		led2 = &led_error;
+		led3 = &led_power;
+
+		led-power = &led_power;
+		led-debug = &led_debug;
+		led-info = &led_info;
+		led-error = &led_error;
+		
+
+	 	luna-debug-uart0 = &lpuart_0;		
+		adc0 = &adc_0;
+		
+		lunaplc-1khztimer = &pit_0_channel0;	
+		
+		 watchdog0 = &swt_0;
+	};
+
+	chosen {
+		zephyr,sram = &sram;
+		zephyr,itcm = &itcm;
+		zephyr,dtcm = &dtcm;
+		zephyr,flash = &flash0;
+		zephyr,code-partition = &slot0_partition;
+
+		zephyr,console = &lpuart_0;
+		zephyr,shell-uart = &lpuart_0;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		/*
+		 * The schematic polarity was not part of the supplied files.
+		 * These definitions assume that a high GPIO level turns the LED on.
+		 */
+		led_power: led-power {
+			/* Global GPIO 11 = PTA11 = GPIOA low bank, bit 11. */
+			gpios = <&gpioa_l 11 GPIO_ACTIVE_HIGH>;
+			label = "LED_POWER";
+		};
+
+		led_debug: led-debug {
+			/* Global GPIO 12 = PTA12 = GPIOA low bank, bit 12. */
+			gpios = <&gpioa_l 12 GPIO_ACTIVE_HIGH>;
+			label = "LED_DEBUG";
+		};
+
+		led_info: led-info {
+			/* Global GPIO 154 = PTE26 = GPIOE high bank, bit 10. */
+			gpios = <&gpioe_h 10 GPIO_ACTIVE_HIGH>;
+			label = "LED_INFO";
+		};
+
+		led_error: led-error {
+			/* Global GPIO 152 = PTE24 = GPIOE high bank, bit 8. */
+			gpios = <&gpioe_h 8 GPIO_ACTIVE_HIGH>;
+			label = "LED_ERROR";
+		};
+	};
+
+	/* Logical ADC channels exposed to applications. */
+	zephyr,user {
+		io-channels = <&adc_0 0>, <&adc_0 1>;
+		io-channel-names = "ADC0_IN2", "ADC0_IN33";
+	};
+};
+
+/*
+ * Internal program flash: 3920 KiB, erase block size 8 KiB.
+ *
+ * The MCXE31B boot ROM expects its 256-byte IVT at flash offset 0. The
+ * remaining bytes of the first erase sector are reserved so that MCUboot,
+ * slot 0 and slot 1 all start on an 8 KiB erase boundary.
+ *
+ * Usable firmware areas:
+ *   MCUboot :  128 KiB @ 0x00002000
+ *   Slot 0  : 1888 KiB @ 0x00022000
+ *   Spare   : 1888 KiB @ 0x001FA000 (MCUboot slot 1 / image-1)
+ *
+ * The final 8 KiB erase sector at 0x003D2000 remains unassigned.
+ */
+&flash0 {
+	compatible = "nxp,c40-flash", "soc-nv-flash";
+	
+	partitions {
+		compatible = "fixed-partitions";
+		#address-cells = <1>;
+		#size-cells = <1>;
+
+		boot_partition: partition@0 {
+			label = "mcuboot";
+			reg = <0x00000000 0x00022000>;
+			read-only;
+		};
+
+		slot0_partition: partition@22000 {
+			label = "image-0";
+			reg = <0x00022000 DT_SIZE_K(1888)>;
+		};
+
+		slot1_partition: partition@1fa000 {
+			label = "image-1";
+			reg = <0x001FA000 DT_SIZE_K(1888)>;
+		};
+	};
+};
+
+&core0 {
+	clock-frequency = <DT_FREQ_M(160)>;
+};
+
+/*
+ * Clock tree from the supplied MCUXpresso clock configuration:
+ *
+ *   FXOSC             24 MHz
+ *   PLL VCO          960 MHz
+ *   PLL PHI0/PHI1    160 MHz
+ *   CORE_CLK         160 MHz
+ *   AIPS_PLAT_CLK     80 MHz
+ *   AIPS_SLOW_CLK     40 MHz
+ *   HSE_CLK           80 MHz
+ *   DCM_CLK           32 MHz
+ *   LBIST_CLK         40 MHz
+ *
+ * Zephyr's nxp,mc-cgm clock-control driver applies this configuration during
+ * PRE_KERNEL_1. Do not call the generated BOARD_InitBootClocks() in addition.
+ */
+&firc {
+	status = "okay";
+	firc-div = "UnDiv";
+};
+
+&fxosc {
+	status = "okay";
+	freq = <24000000>;
+	workmode = "crystal";
+	delay = <49>;
+	overdrive = <12>;
+};
+
+&pll {
+	status = "okay";
+	workmode = "Integer";
+	prediv = <1>;
+	postdiv = <6>;
+	multiplier = <40>;
+	fracloopdiv = <0>;
+	stepsize = <0>;
+	stepnum = <0>;
+	accuracy = "Accuracy9";
+	outdiv = <1 1>;
+};
+
+&mc_cgm {
+	status = "okay";
+
+	max-ido-change = <50>;
+	step-duration = <1>;
+	clk-src-freq = <160000000>;
+
+	mux-0-dc-0-div = <1>; /* CORE_CLK      = 160 MHz */
+	mux-0-dc-1-div = <2>; /* AIPS_PLAT_CLK =  80 MHz */
+	mux-0-dc-2-div = <4>; /* AIPS_SLOW_CLK =  40 MHz */
+	mux-0-dc-3-div = <2>; /* HSE_CLK       =  80 MHz */
+	mux-0-dc-4-div = <5>; /* DCM_CLK       =  32 MHz */
+	mux-0-dc-5-div = <4>; /* LBIST_CLK     =  40 MHz */
+
+	/* QSPI is unused; divider value 0 disables this MUX0 clock branch. */
+	mux-0-dc-6-div = <0>;
+
+	/* Available if STM0/STM1 are enabled later. */
+	mux-1-dc-0-div = <1>;
+	mux-2-dc-0-div = <1>;
+};
+
+/* The SXOSC is intentionally not used for this board configuration. */
+&sxosc {
+	status = "disabled";
+};
+
+/* QSPI is deliberately unused for the first bring-up. */
+&quadspi {
+	status = "disabled";
+};
+
+&quadspi_ardb {
+	status = "disabled";
+};
+
+/* RTC is not required for the initial bring-up. */
+&rtc {
+	status = "disabled";
+};
+
+/* GPIO banks used by the status LEDs. */
+&gpioa_l {
+	status = "okay";
+};
+
+&gpioe_h {
+	status = "okay";
+};
+
+/*
+ * UART0 pin routing from the supplied .mex file:
+ *   PTB1, package pin 94 -> LPUART0_TX
+ *   PTB0, package pin 95 -> LPUART0_RX
+ */
+&pinctrl {
+	lpuart0_default: lpuart0_default {
+		group1 {
+			pinmux = <PTB1_LPUART0_TX_O>;
+			output-enable;
+		};
+
+		group2 {
+			pinmux = <PTB0_LPUART0_RX>;
+			input-enable;
+		};
+	};
+};
+
+&lpuart_0 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart0_default>;
+	pinctrl-names = "default";
+};
+
+/*
+ * ADC0 inputs routed on the assembled board:
+ *   ADC0_IN2  -> PTA8, package pin 172
+ *   ADC0_IN33 -> PTA1, package pin 135
+ *
+ * ADC0 receives the 160 MHz core clock. The /2 ADC divider limits fAD_CK to
+ * 80 MHz, which is the specified maximum for MCXE31B.
+ *
+ * The channel descriptions correctly state the external 2.048 V reference.
+ * Zephyr 4.4.1's nxp,sar-adc driver currently accepts only ADC_REF_VDD_1 in
+ * adc_channel_setup(); therefore these channels require a small driver fix
+ * before adc_channel_setup_dt() can be used successfully.
+ */
+&adc_0 {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+	conv-clk-freq-div-factor = <1>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_EXTERNAL0";
+		zephyr,vref-mv = <2048>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <2>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_EXTERNAL0";
+		zephyr,vref-mv = <2048>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <33>;
+		zephyr,resolution = <12>;
+	};
+};
+
+/*
+ * LunaRTOS scheduler timer
+ *
+ * MCXE31B does not provide the LPC-family LPTMR/OSTIMER/CTIMER devices used
+ * by some MCX A/N boards. PIT0 channel 0 is exposed through Zephyr's counter
+ * API instead. Its input clock is AIPS_SLOW_CLK (40 MHz with the clock tree
+ * above). cTaskManager.cpp can obtain the actual frequency at runtime with
+ * counter_get_frequency() and derive the 1 kHz reload/correction values.
+ */
+&pit_0 {
+	status = "okay";
+};
+
+&pit_0_channel0 {
+	status = "okay";
+};
+
+&swt_0 {
+    status = "okay";
+};
+
+&mc_rgm {
+    status = "okay";
+};
+

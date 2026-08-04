@@ -21,7 +21,7 @@
                 <software type="firmware" build-management="luna">LunaRTOS</software>
             </core>
         </processor>
-        <processor id="E31Ba" vendor="NXP" family="MCX" model="E31B" mpn="MCXE31BMPB" package="HDQFP-172" role="Sensor Busmaster" desc="Sensor Busmaster" zephyr-soc="mcxe31b">
+        <processor id="MCXE31B_0" vendor="NXP" family="MCX" model="E31B" mpn="MCXE31BMPB" package="HDQFP-172" role="Sensor Busmaster" desc="Sensor Busmaster" zephyr-soc="mcxe31b">
             <documents>
                 <document type="datasheet" url="https://www.nxp.com/docs/en/data-sheet/MCXEP172M160FB0.pdf"/>
                 <document type="schematic" path="doc/L230009_V10_schematic.pdf"/>

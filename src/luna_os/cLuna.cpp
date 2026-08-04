@@ -18,16 +18,14 @@
 #include "cLuna.hpp" 
 //#include "luna_os/core/USBService.hpp"
 
-#define LUNARTOS_STATUS_LED_NODE DT_ALIAS(lunartos_statusled)
+LOG_MODULE_REGISTER(LunaPLC, LOG_LEVEL_DBG); 
 
-#if !DT_NODE_HAS_STATUS(LUNARTOS_STATUS_LED_NODE, okay)
+#define LUNAPLC_STATUS_LED_NODE DT_ALIAS(lunaplc_statusled)
+#if !DT_NODE_HAS_STATUS(LUNAPLC_STATUS_LED_NODE, okay)
 #error "Unsupported board: led0 alias is not defined"
 #endif
-
-LOG_MODULE_REGISTER(LunaRTOS, LOG_LEVEL_DBG); 
-
 static const struct gpio_dt_spec status_led =
-							GPIO_DT_SPEC_GET(LUNARTOS_STATUS_LED_NODE, gpios);		
+							GPIO_DT_SPEC_GET(LUNAPLC_STATUS_LED_NODE, gpios);		
 							
 extern void	LunaRTOS_board_setup();
 extern void LunaRTOS_board_system_loop(uint32_t ms);

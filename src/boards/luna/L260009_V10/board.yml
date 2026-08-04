@@ -1,0 +1,6 @@
+board:
+  name: L260009_V10
+  full_name: Luna L260009V10 - KWK-MasterPLC
+  vendor: SkoBoTec UG
+  socs:
+    - name: mcxe31b

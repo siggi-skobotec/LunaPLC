@@ -1,13 +1,13 @@
 #set(LUNAOS_ROOT ${../CMAKE_CURRENT_LIST_DIR})
 get_filename_component(
-    LUNA_RTOS_ROOT
+    LUNA_PLC_ROOT
     "${CMAKE_CURRENT_LIST_DIR}/.."
     ABSOLUTE
 )
 
 set(
     CONF_FILE
-    "${LUNA_RTOS_ROOT}/config/luna_base.conf"
+    "${LUNA_PLC_ROOT}/config/luna_base.conf"
 )
 
 # Generate compile_commands.json for IDE and language-server integration.

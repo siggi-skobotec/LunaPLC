@@ -14,7 +14,7 @@ target_compile_definitions(app PRIVATE
     CPU_MCXA156VPJ
 )
 
-include("${LUNA_PROJECT_ROOT}/config/conf_LunaRTOS.cmake")
+include("${LUNA_PROJECT_ROOT}/config/conf_LunaPLC.cmake")
 
 target_include_directories(app PRIVATE
     "${LUNA_PROJECT_ROOT}"
