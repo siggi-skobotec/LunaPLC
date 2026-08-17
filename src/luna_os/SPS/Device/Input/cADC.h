@@ -15,7 +15,7 @@
 #include <zephyr/drivers/adc.h>
 
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	namespace nsSPS
 	{

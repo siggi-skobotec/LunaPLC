@@ -5,8 +5,8 @@
  * @author  Siegurt Skoda
  */
 
+#include "luna_os/core/cBuffer.tpp"
 #include "cUart.hpp"
-#include "cBuffer.tpp"
 
 
 #include <zephyr/kernel.h> 
@@ -20,7 +20,7 @@
 #include <zephyr/sys/cbprintf.h>
 
 
-bool nsLunaRTOS::nsCommunicationBuffer::cUART::setup(
+bool nsLunaPLC::nsCommunicationBuffer::cUART::setup(
 	 const struct device* _zephyre_uart_dev,
 	 uint8_t *rx_buffer,
 	 uint16_t size_rx_buffer,
@@ -39,7 +39,7 @@ bool nsLunaRTOS::nsCommunicationBuffer::cUART::setup(
 
 	const int ret = uart_irq_callback_user_data_set(
 	    this->zephyre_uart_dev,
-	    &nsLunaRTOS::nsCommunicationBuffer::cUART::irqCallback,
+	    &nsLunaPLC::nsCommunicationBuffer::cUART::irqCallback,
 	    this
 	);
 
@@ -59,7 +59,7 @@ bool nsLunaRTOS::nsCommunicationBuffer::cUART::setup(
 	 
 
 
-void nsLunaRTOS::nsCommunicationBuffer::cUART::kick()
+void nsLunaPLC::nsCommunicationBuffer::cUART::kick()
 {
     if (!this->tx.isEmpty())
 	{
@@ -68,14 +68,14 @@ void nsLunaRTOS::nsCommunicationBuffer::cUART::kick()
 }
 
 
-void nsLunaRTOS::nsCommunicationBuffer::cUART::irqCallback(const struct device* dev, void* user_data)
+void nsLunaPLC::nsCommunicationBuffer::cUART::irqCallback(const struct device* dev, void* user_data)
 {
-    nsLunaRTOS::nsCommunicationBuffer::cUART* self = static_cast<nsLunaRTOS::nsCommunicationBuffer::cUART*>(user_data);
+    nsLunaPLC::nsCommunicationBuffer::cUART* self = static_cast<nsLunaPLC::nsCommunicationBuffer::cUART*>(user_data);
     self->onIrq();
 }
 
 
-void nsLunaRTOS::nsCommunicationBuffer::cUART::onIrq()
+void nsLunaPLC::nsCommunicationBuffer::cUART::onIrq()
 {
 	uart_irq_update(this->zephyre_uart_dev);
 	
@@ -96,7 +96,7 @@ void nsLunaRTOS::nsCommunicationBuffer::cUART::onIrq()
 	}//while
 }
 
-void nsLunaRTOS::nsCommunicationBuffer::cUART::handleTxIrq()
+void nsLunaPLC::nsCommunicationBuffer::cUART::handleTxIrq()
 {
 	while ((uart_irq_tx_ready(this->zephyre_uart_dev) > 0) && (!this->tx.isEmpty()))
 	{
@@ -119,7 +119,7 @@ void nsLunaRTOS::nsCommunicationBuffer::cUART::handleTxIrq()
 }// void hanleTxIrq()	
 
 
-void nsLunaRTOS::nsCommunicationBuffer::cUART::handleRxIrq()
+void nsLunaPLC::nsCommunicationBuffer::cUART::handleRxIrq()
 {
 	uint8_t c;
 
@@ -144,7 +144,7 @@ void nsLunaRTOS::nsCommunicationBuffer::cUART::handleRxIrq()
 }// void handleRxIrq()
 
 
-bool nsLunaRTOS::nsCommunicationBuffer::cUART::pop_char(char* ascii)
+bool nsLunaPLC::nsCommunicationBuffer::cUART::pop_char(char* ascii)
 {
 	if (this->rx.isEmpty())
 	{
@@ -160,14 +160,14 @@ bool nsLunaRTOS::nsCommunicationBuffer::cUART::pop_char(char* ascii)
 	return true;
 }
 
-uint16_t nsLunaRTOS::nsCommunicationBuffer::cUART::rx_resived_bytes() const
+uint16_t nsLunaPLC::nsCommunicationBuffer::cUART::rx_resived_bytes() const
 {
 	return this->rx.get_used_size();
 }
 
 
-nsLunaRTOS::nsCommunicationBuffer::ecPrintFError
-nsLunaRTOS::nsCommunicationBuffer::cUART::printf(
+nsLunaPLC::nsCommunicationBuffer::ecPrintFError
+nsLunaPLC::nsCommunicationBuffer::cUART::printf(
     char* buffer,
     uint16_t buffer_size,
     const char* text,
@@ -243,8 +243,8 @@ nsLunaRTOS::nsCommunicationBuffer::cUART::printf(
 }
 
 
-nsLunaRTOS::nsCommunicationBuffer::ecPrintFError
-nsLunaRTOS::nsCommunicationBuffer::cUART::send_char(char buffer)
+nsLunaPLC::nsCommunicationBuffer::ecPrintFError
+nsLunaPLC::nsCommunicationBuffer::cUART::send_char(char buffer)
 {
 	 if (this->tx.get_free_size() < 1)
 	 {
@@ -258,8 +258,8 @@ nsLunaRTOS::nsCommunicationBuffer::cUART::send_char(char buffer)
 	 return ecPrintFError::noErr;	
 }
 
-nsLunaRTOS::nsCommunicationBuffer::ecPrintFError
-nsLunaRTOS::nsCommunicationBuffer::cUART::sendHex(const void* object, size_t length)
+nsLunaPLC::nsCommunicationBuffer::ecPrintFError
+nsLunaPLC::nsCommunicationBuffer::cUART::sendHex(const void* object, size_t length)
 {
 	const auto* raw = static_cast<const uint8_t*>(object);
 	static const char hex[] = "0123456789ABCDEF";

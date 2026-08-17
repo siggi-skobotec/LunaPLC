@@ -16,15 +16,12 @@
 
 #include "luna_os/app/cINA351.hpp"
 #include "luna_os/core/cTaskManager.hpp"
-#include "luna_os/core/cUart.hpp"
+#include "luna_os/driver/zephyr/cUart.hpp"
 
 #include "luna_os/SPS/Device/Input/cADC.h"
-#include "luna_os/SPS/Device/Input/cI2C_TMP117.h"
-
-#include "common/tools.h"
 
 #include "zephyr/logging/log.h"
-LOG_MODULE_REGISTER(LunaRTOS_app, LOG_LEVEL_DBG); 
+LOG_MODULE_REGISTER(LunaPLC_app, LOG_LEVEL_DBG); 
 
 /* Core clock frequency: 96MHz */
 #define CLOCK_INIT_CORE_CLOCK               96000000U
@@ -34,12 +31,15 @@ LOG_MODULE_REGISTER(LunaRTOS_app, LOG_LEVEL_DBG);
 
 
 #define ZEPHYR_USER_NODE DT_NODELABEL(zephyr_user)
+#define LUNAPLC_TIMER_NODE DT_ALIAS(lunaplc_1khztimer)
+
+
 
 /* Optional: compile-time check */
 //BUILD_ASSERT(DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, io_channels),  
 //         "zephyr,user node must define io-channels");
 
-using namespace nsLunaRTOS;
+using namespace nsLunaPLC;
 #define LUNA_ID "L260007_V40"
 #define FIRMWARE_VER 003
 
@@ -56,8 +56,8 @@ class cSPS: public cvCycleCallback
 	
 //	nsSPS::cI2C_TMP117 		*tmp117 = nullptr;
 	
-	nsLunaRTOS::nsCommunicationBuffer::cUART  uart_debug;
-	nsLunaRTOS::nsCommunicationBuffer::cUART  uart_desab;
+	nsLunaPLC::nsCommunicationBuffer::cUART  uart_debug;
+	nsLunaPLC::nsCommunicationBuffer::cUART  uart_desab;
 	
 //	const device* eeprom = DEVICE_DT_GET(DT_ALIAS(eeprom_0));
 
@@ -107,14 +107,20 @@ class cSPS: public cvCycleCallback
 //	const struct gpio_dt_spec thermo_shdn    	= GPIO_DT_SPEC_GET(DT_ALIAS(thermo_shdn), gpios);
 //	const struct gpio_dt_spec thermo_cal     	= GPIO_DT_SPEC_GET(DT_ALIAS(thermo_cal),  gpios);
 //	const struct gpio_dt_spec thermo_gs      	= GPIO_DT_SPEC_GET(DT_ALIAS(thermo_gs),   gpios);
-//	const struct adc_dt_spec  adc_system     	= ADC_DT_SPEC_GET_BY_IDX(ZEPHYR_USER_NODE, 0);
 //	const struct adc_dt_spec  adc_thermo     	= ADC_DT_SPEC_GET_BY_IDX(ZEPHYR_USER_NODE, 1);
 //	const struct adc_dt_spec  adc_temp       	= ADC_DT_SPEC_GET_BY_NAME(DT_PATH(zephyr_user), adc0_ch_temp);
 
 //	const struct device *i2c				 	= DEVICE_DT_GET(DT_NODELABEL(lpi2c2));
 
-	const struct device *luna_uart0_debug_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_debug_uart0));
-//	const struct device *luna_uart2_DeSAB_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_desab_uart2));
+	const struct device 			*luna_uart0_debug_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_debug_uart0));
+//	const struct device 			*luna_uart2_DeSAB_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_desab_uart2));
+
+	const struct gpio_dt_spec 		 led_status 			= GPIO_DT_SPEC_GET(DT_ALIAS(led_status), gpios);		
+	const struct gpio_dt_spec 		 led_info   		   	= GPIO_DT_SPEC_GET(DT_ALIAS(led_info), gpios);
+	const struct gpio_dt_spec 		 led_error 				= GPIO_DT_SPEC_GET(DT_ALIAS(led_error), gpios);		
+	const struct gpio_dt_spec 		 led_power   		   	= GPIO_DT_SPEC_GET(DT_ALIAS(led_power), gpios);
+	const struct device				*LunaPLC_1kHz_timer 	= DEVICE_DT_GET(LUNAPLC_TIMER_NODE);
+	
 	
 public:
 	void setup(cLuna* _luna)
@@ -137,7 +143,25 @@ public:
 		{
 		    LOG_ERR("GPIO Treiber ist nicht bereit");
 		} //*/
-	//	gpio_pin_configure_dt(&this->thermo_shdn, GPIO_OUTPUT_ACTIVE);
+
+		if (!gpio_is_ready_dt(&this->led_status))
+		{
+			printk("Status LED GPIO not ready\n");
+			while(true);
+			return;
+		}//
+
+		int ret = gpio_pin_configure_dt(&this->led_status, GPIO_OUTPUT_INACTIVE);
+		if (ret != 0)
+		{
+			printk("Status LED configure failed: %d\n", ret);
+			while(true);
+			return;	
+		} //
+
+		gpio_pin_configure_dt(&this->led_info, GPIO_OUTPUT_ACTIVE);
+		gpio_pin_configure_dt(&this->led_power, GPIO_OUTPUT_ACTIVE);
+		gpio_pin_configure_dt(&this->led_error, GPIO_OUTPUT_ACTIVE);
 //		gpio_pin_configure_dt(&this->thermo_cal, GPIO_OUTPUT_INACTIVE);
 //		gpio_pin_configure_dt(&this->thermo_gs, GPIO_OUTPUT_INACTIVE);
 		
@@ -158,18 +182,31 @@ public:
 			eeprom_write(this->eeprom, 0, &this->messverstaerker.cal, sizeof(this->messverstaerker.cal));			
 			LOG_INF("Calibration Data not valid. Store default calibration Data");
 		} //*/
+		
+		this->luna->scheduleManager.config_mcu(
+			LunaPLC_1kHz_timer,
+			nsLunaPLC::ecTimerMode::PERIODIC_RELOAD
+		);
 	}
 	
 	void onTaskManagerCycle(ecTaskQueue cycle_slot, uint32_t callback_id) override
 	{
+//		LOG_INF("Test: %i", this->luna->ms());
 		if(cycle_slot == ecTaskQueue::processing)
 		{
-			
+			if(!((this->luna->ms()-2)%1000))
+			{
+				gpio_pin_toggle_dt(&this->led_info);
+				gpio_pin_toggle_dt(&this->led_status);
+				LOG_INF("Luna ms=%llu Zephyr ms=%lld",
+				        this->luna->ms(),
+				        k_uptime_get());
+			}
 		}
 	}//void
 };//class		 
 		 
-class cLunaApp : public nsLunaRTOS::cLuna
+class cLunaApp : public nsLunaPLC::cLuna
 {
 public: 
 	cSPS			sps;
@@ -177,15 +214,15 @@ public:
 	void board_setup() override
 	{
 		this->sps.setup(this);
-		this->scheduleManager.createEntry(nsLunaRTOS::ecTaskQueue::processing, &this->sps, 50, 0);
+		this->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::processing, &this->sps, 50, 0);
 	}
 };
 
-cLunaApp LunaRTOS_App;
+cLunaApp LunaPLC_App;
 
 int main()
 {
-	LunaRTOS_App.start();
+	LunaPLC_App.start();
 	
 	__ASSERT(true, "main -> left SPS-Programm. Should never happen");
 	while (true)

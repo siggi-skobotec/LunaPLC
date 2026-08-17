@@ -1,0 +1,131 @@
+/*
+ * Copyright (c) 2026
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/dts-v1/;
+
+#include <nxp/imx/nxp_imx8mm_m4.dtsi>
+#include "L260009_V10_mimx8mm6_m4-pinctrl.dtsi"
+#include <zephyr/dt-bindings/memory-attr/memory-attr-arm.h>
+
+/ {
+	model = "Luna L260009V10 - KWK-MasterPLC i.MX8MM M4";
+	compatible = "skobotec,l260009-v10-imx8mm-m4";
+
+	aliases {
+		/*
+		 * LunaPLC communication bus to the external MCU.
+		 */
+		luna-desab = &uart4;
+		luna-debug = &uart2;
+		lunaplc-1khztimer = &lunaplc_timer;
+	};
+
+	chosen {
+		/*
+		 * M4 firmware is loaded by Linux/remoteproc into TCM.
+		 */
+		zephyr,flash = &tcml_code;
+		zephyr,sram = &tcmu_sys;
+
+		/*
+		 * UART1 is output-only from the board's point of view.
+		 * Used for printk / Zephyr logging.
+		 *
+		 * No zephyr,shell-uart!
+		 */
+		zephyr,console = &uart2;
+	};
+	
+	m4_debug_shm: memory@58000000 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		reg = <0x58000000 0x1000>;
+	
+		zephyr,memory-region = "M4_DEBUG_SHM";
+		zephyr,memory-attr = <DT_MEM_ARM_MPU_RAM_NOCACHE>;
+	
+		status = "okay";
+	};	
+	
+};
+
+
+/*
+ * Verdin UART1
+ *
+ * M4 debug/log output only.
+ *
+ * 115200 Baud
+ * 8 data bits
+ * no parity
+ * 1 stop bit
+ * no hardware flow control
+ *
+ */
+&uart2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart2_debug>;
+
+	current-speed = <115200>;
+	data-bits = <8>;
+	parity = "none";
+	stop-bits = "1";
+
+	status = "okay";
+};
+
+
+/*
+ * UART4
+ *
+ * LunaPLC bus to the other MCU.
+ *
+ * 115200 Baud
+ * 8 data bits
+ * no parity
+ * 1 stop bit
+ * no hardware flow control
+ */
+&uart4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart4_luna>;
+
+	current-speed = <115200>;
+	data-bits = <8>;
+	parity = "none";
+	stop-bits = "1";
+
+	status = "okay";
+};
+
+
+/*
+ * Messaging Unit
+ *
+ * Hardware IPC between Cortex-A53/Linux and Cortex-M4.
+ *
+ * Used later by OpenAMP/RPMsg.
+ */
+&mailbox0 {
+	status = "okay";
+};
+
+
+&{/soc} {
+	lunaplc_timer: gpt@302d0000 {
+		compatible = "nxp,imx-gpt";
+
+		reg = <0x302d0000 DT_SIZE_K(64)>;
+		interrupts = <55 3>;
+
+		clocks = <&ccm IMX_CCM_GPT_IPG_CLK 0x6c 20>;
+
+		gptfreq = <24000000>;
+		run-mode = "free-run";
+
+		status = "okay";
+	};
+};
+
+

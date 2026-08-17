@@ -27,14 +27,9 @@
 
 	aliases {
 		/* Used by samples/basic/blinky. */
-		led0 = &led_debug;
-		lunaplc-statusled = &led_info;
-		led2 = &led_error;
-		led3 = &led_power;
-
 		led-power = &led_power;
-		led-debug = &led_debug;
 		led-info = &led_info;
+		led-status = &led_status;
 		led-error = &led_error;
 		
 
@@ -51,7 +46,7 @@
 		zephyr,itcm = &itcm;
 		zephyr,dtcm = &dtcm;
 		zephyr,flash = &flash0;
-		zephyr,code-partition = &slot0_partition;
+		zephyr,code-partition = &partion_firmware;
 
 		zephyr,console = &lpuart_0;
 		zephyr,shell-uart = &lpuart_0;
@@ -66,25 +61,25 @@
 		 */
 		led_power: led-power {
 			/* Global GPIO 11 = PTA11 = GPIOA low bank, bit 11. */
-			gpios = <&gpioa_l 11 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpioa_l 11 GPIO_ACTIVE_LOW>;
 			label = "LED_POWER";
 		};
 
-		led_debug: led-debug {
+		led_status: led-status {
 			/* Global GPIO 12 = PTA12 = GPIOA low bank, bit 12. */
-			gpios = <&gpioa_l 12 GPIO_ACTIVE_HIGH>;
-			label = "LED_DEBUG";
+			gpios = <&gpioa_l 12 GPIO_ACTIVE_LOW>;
+			label = "LED_STATUS";
 		};
 
 		led_info: led-info {
 			/* Global GPIO 154 = PTE26 = GPIOE high bank, bit 10. */
-			gpios = <&gpioe_h 10 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpioe_h 10 GPIO_ACTIVE_LOW>;
 			label = "LED_INFO";
 		};
 
 		led_error: led-error {
 			/* Global GPIO 152 = PTE24 = GPIOE high bank, bit 8. */
-			gpios = <&gpioe_h 8 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpioe_h 8 GPIO_ACTIVE_LOW>;
 			label = "LED_ERROR";
 		};
 	};
@@ -104,7 +99,7 @@
  * slot 0 and slot 1 all start on an 8 KiB erase boundary.
  *
  * Usable firmware areas:
- *   MCUboot :  128 KiB @ 0x00002000
+ *   MCUboot :  136 KiB @ 0x00000000
  *   Slot 0  : 1888 KiB @ 0x00022000
  *   Spare   : 1888 KiB @ 0x001FA000 (MCUboot slot 1 / image-1)
  *
@@ -118,13 +113,13 @@
 		#address-cells = <1>;
 		#size-cells = <1>;
 
-		boot_partition: partition@0 {
-			label = "mcuboot";
-			reg = <0x00000000 0x00022000>;
+		partion_firmware: partition@0 {
+			label = "firmware";
+			reg = <0x00000000 DT_SIZE_K(3912)>;
 			read-only;
 		};
 
-		slot0_partition: partition@22000 {
+/*		slot0_partition: partition@22000 {
 			label = "image-0";
 			reg = <0x00022000 DT_SIZE_K(1888)>;
 		};
@@ -132,8 +127,8 @@
 		slot1_partition: partition@1fa000 {
 			label = "image-1";
 			reg = <0x001FA000 DT_SIZE_K(1888)>;
-		};
-	};
+		}; //*/
+	}; 
 };
 
 &core0 {

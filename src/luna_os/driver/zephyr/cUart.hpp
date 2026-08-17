@@ -9,7 +9,7 @@
 #define	CUART_H
 
 //#include "../../Tools/tools.h"
-#include "cBuffer.tpp"
+#include "luna_os/core/cBuffer.tpp"
 #include <zephyr/kernel.h> 
 
 /**
@@ -17,7 +17,7 @@
  */
 class cUART_Bus;
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	
 	namespace nsCommunicationBuffer

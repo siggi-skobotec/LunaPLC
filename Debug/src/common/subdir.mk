@@ -6,16 +6,19 @@
 CPP_SRCS += \
 ../src/common/cMemArena.cpp \
 ../src/common/cXML.cpp \
+../src/common/hash.cpp \
 ../src/common/tools.cpp 
 
 OBJS += \
 ./src/common/cMemArena.o \
 ./src/common/cXML.o \
+./src/common/hash.o \
 ./src/common/tools.o 
 
 CPP_DEPS += \
 ./src/common/cMemArena.d \
 ./src/common/cXML.d \
+./src/common/hash.d \
 ./src/common/tools.d 
 
 

@@ -22,7 +22,7 @@ private:
 	const struct gpio_dt_spec 	*pin_cal;
 	const struct gpio_dt_spec 	*pin_gs;	
 	
-	nsLunaRTOS::nsSPS::cADC_MCU_Channel
+	nsLunaPLC::nsSPS::cADC_MCU_Channel
 							*analog_out;
 							
 	bool					 calibrating = false;
@@ -35,7 +35,7 @@ private:
 public:
 	void					 set_amplification(bool high);
 
-	nsLunaRTOS::nsSPS::cAnalog_value
+	nsLunaPLC::nsSPS::cAnalog_value
 	                         signal;
 
     uint16_t				 gain = 30;
@@ -48,7 +48,7 @@ public:
 			                      const struct gpio_dt_spec *_pin_shdn,
 								  const struct gpio_dt_spec *_pin_cal,
 								  const struct gpio_dt_spec *_pin_gs,
-								  nsLunaRTOS::nsSPS::cADC_MCU_Channel *_analog_out
+								  nsLunaPLC::nsSPS::cADC_MCU_Channel *_analog_out
 						     );
 						   
 	void					 set_calibration(bool activ);

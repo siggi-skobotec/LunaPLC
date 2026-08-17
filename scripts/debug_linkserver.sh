@@ -64,10 +64,10 @@ echo "MCU: ${MCU}"
 echo "GDB port: ${GDB_PORT}"
 echo "Logfile: ${LOGFILE}"
 
-"${LINKSERVER}" gdbserver --gdb-port "${GDB_PORT}" "${MCU}" > "${LOGFILE}" 2>&1 &
-LINKSERVER_PID=$!
+#"${LINKSERVER}" gdbserver --gdb-port "${GDB_PORT}" "${MCU}" > "${LOGFILE}" 2>&1 &
+#LINKSERVER_PID=$!
 
-echo "Waiting for LinkServer..."
+#echo "Waiting for LinkServer..."
 
 #for i in {1..800}; do
 #    if grep -q "GDB server listening on port ${GDB_PORT}" "${LOGFILE}" 2>/dev/null; then
@@ -75,11 +75,11 @@ echo "Waiting for LinkServer..."
 #        break
 #    fi
 
-    #if ! kill -0 "${LINKSERVER_PID}" 2>/dev/null; then
-    #    echo "ERROR: LinkServer exited unexpectedly."
-    #    echo
-    #    cat "${LOGFILE}"
-      #  exit 1
+#    if ! kill -0 "${LINKSERVER_PID}" 2>/dev/null; then
+#        echo "ERROR: LinkServer exited unexpectedly."
+#        echo
+#        cat "${LOGFILE}"
+#        exit 1
 #    fi
 
 #    sleep 0.1
@@ -97,6 +97,12 @@ echo "Starting GDB..."
 echo
 
 #    -ex "monitor reset halt" \
+
+echo "Executing: ${GDB}" "${TARGET_ELF}" \
+    -ex "set confirm off" \
+    -ex "set pagination off" \
+    -ex "set mi-async on" \
+    -ex "target extended-remote ${GDB_HOST}:${GDB_PORT}" \
 
 
 "${GDB}" "${TARGET_ELF}" \

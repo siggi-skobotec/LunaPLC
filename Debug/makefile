@@ -8,11 +8,16 @@ RM := rm -rf
 
 # All of the sources participating in the build are defined here
 -include sources.mk
+-include src/luna_os/driver/zephyr/subdir.mk
+-include src/luna_os/core/DeSAB/subdir.mk
 -include src/luna_os/core/subdir.mk
 -include src/luna_os/app/subdir.mk
 -include src/luna_os/SPS/Device/Input/subdir.mk
 -include src/luna_os/subdir.mk
 -include src/common/subdir.mk
+-include src/boards/luna/L260009_V10/mcxe31b/boot_header/subdir.mk
+-include src/boards/luna/L260009_V10/mcxe31b/subdir.mk
+-include src/apps/L260009_V10/mimx8mm/C4_M4F/subdir.mk
 -include src/apps/L260009_V10/MCXE31B_0/C0_M7F/board/subdir.mk
 -include src/apps/L260009_V10/MCXE31B_0/C0_M7F/subdir.mk
 -include src/apps/L260007_V40/MCXA156_0/C0_M33F/board/subdir.mk

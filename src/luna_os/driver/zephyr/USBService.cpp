@@ -6,18 +6,18 @@
  */
 
 
-
+/*
  #include <zephyr/device.h>
  #include <zephyr/kernel.h>
  #include <zephyr/drivers/uart.h>
-
+//*/
+ /*
  #include <zephyr/usb/usbd.h>
 
  #include <zephyr/logging/log.h>
  
  #include <zephyr/dfu/mcuboot.h>
  
-/*
  LOG_MODULE_REGISTER(luna_usb_service, LOG_LEVEL_INF);
 
  namespace
@@ -172,25 +172,3 @@ bool setupUSBService()
 
  	return false;
  } //*/
- 
- 
- 
- #include <zephyr/dfu/mcuboot.h>
-
- bool confirmRunningFirmwareImage()
- {
- 	if(boot_is_img_confirmed())
- 	{
- 		return true;
- 	}
-
- 	const int ret = boot_write_img_confirmed();
- 	if(ret != 0)
- 	{
- 		printk("MCUboot image confirm failed: %d\n", ret);
- 		return false;
- 	}
-
- 	printk("MCUboot image confirmed\n");
- 	return true;
- }

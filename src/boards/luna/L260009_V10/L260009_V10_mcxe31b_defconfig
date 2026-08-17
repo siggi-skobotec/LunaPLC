@@ -1,6 +1,8 @@
 # Copyright (c) 2026
 # SPDX-License-Identifier: Apache-2.0
 
+CONFIG_BOARD_NXP_MCXE31X_BOOT_HEADER=y
+
 ################################################################################
 # Basic hardware APIs
 ################################################################################
@@ -47,8 +49,8 @@ CONFIG_SOC_FLASH_MCUX_C40=y
 CONFIG_SOC_FLASH_MCUX_C40_APPLY_PROTECTION=y
 
 # Für spätere Implementierung von Flashen direkt aus LunaPLC
-CONFIG_IMG_MANAGER=y
-CONFIG_STREAM_FLASH=y
+CONFIG_IMG_MANAGER=n
+CONFIG_STREAM_FLASH=n
 
 ################################################################################
 # MCUmgr disabled for now
@@ -67,8 +69,7 @@ CONFIG_MCUMGR_GRP_OS=n
 ################################################################################
 # MCU Specifig config
 ################################################################################
-CONFIG_THREAD_STACK_INFO=y
-CONFIG_MAIN_STACK_SIZE=4096
+
 CONFIG_WATCHDOG=y
 
 # Memory Protection Unit
@@ -76,3 +77,9 @@ CONFIG_ARM_MPU=y
 
 # MPU-basierter Schutz der Thread-Stacks
 CONFIG_HW_STACK_PROTECTION=y
+
+CONFIG_IMG_MANAGER=n
+
+CONFIG_BOOT_BANNER=y
+CONFIG_EARLY_CONSOLE=y
+

@@ -10,7 +10,7 @@
 
 #include "luna_os/core/cTaskManager.hpp"
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	namespace nsSPS
 	{

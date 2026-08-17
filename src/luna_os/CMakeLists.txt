@@ -3,5 +3,6 @@ target_sources(app PRIVATE
 )
 
 add_subdirectory(core)
+add_subdirectory(driver)
 add_subdirectory(SPS)
 add_subdirectory(app)

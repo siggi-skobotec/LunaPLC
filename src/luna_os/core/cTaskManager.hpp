@@ -11,10 +11,17 @@
 #include <stdint.h>
 #include <zephyr/kernel.h>
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	class cLuna;
 	
+	enum class ecTimerMode
+	{
+	    NO_INIT,				// default
+		PERIODIC_RELOAD,		// E31B
+	    DYNAMIC_TOP,			// i.MX8mm
+		COMPARE_CHANNEL,
+	};
 	
 	enum class ecTaskQueue : uint8_t
 	{
@@ -283,9 +290,17 @@ namespace nsLunaRTOS
 		 * @param user_data
 		 *        Pointer to the cScheduleManager instance.
 		 */
-		static void timer1kHzCallback(
-		    const struct device* dev,
-		    void* user_data
+		 static void timer1kHzCallback_PERIDIC_RELOAD(
+		 	const struct device *dev,
+		 	void *user_data			
+		 );
+
+		 
+		 static void timer1kHzCallback_DYNAMIC_TOP(
+			const struct device* dev,
+			uint8_t chan_id,
+			uint32_t ticks,
+			void* user_data
 		);
 		
 		/**
@@ -371,6 +386,16 @@ namespace nsLunaRTOS
 						
 		void advanceMainPhase();
 		
+		uint32_t	ticks_per_ms = 0;
+		
+		uint32_t	next_tick = 0;
+		
+		//void set_next_tick();
+		
+		nsLunaPLC::ecTimerMode 		timer_mode = nsLunaPLC::ecTimerMode::NO_INIT;
+		
+		void firstSetup1kHzTimerInterrupt();
+		
 		
 	public:
 	    //cScheduleEntry* first_entry = nullptr;
@@ -419,7 +444,14 @@ namespace nsLunaRTOS
 		 * @param system_task
 		 *        LunaRTOS system callback object used by all root entries.
 		 */
-		void init(cvCycleCallback* system_task);
+		void init(
+			cvCycleCallback* system_task
+		);
+		
+		void config_mcu(
+			const struct device 		*timer,
+			ecTimerMode 				 timer_mode
+		);
 
 		/**
 		 * Starts the scheduler and takes control over the processor.

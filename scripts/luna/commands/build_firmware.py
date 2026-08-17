@@ -365,7 +365,7 @@ def create_west_build_command(
         assert target.sysbuild_image_file is not None
         command.extend(
             [
-                "-DSB_CONFIG_BOOTLOADER_MCUBOOT=y",
+#                "-DSB_CONFIG_BOOTLOADER_MCUBOOT=y",
                 "-DSB_CONFIG_MERGED_HEX_FILES=y",
                 f"-DLUNA_SYSBUILD_IMAGE_FILE={target.sysbuild_image_file}",
             ]

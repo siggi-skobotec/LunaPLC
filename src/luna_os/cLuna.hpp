@@ -38,7 +38,7 @@
 #include <zephyr/logging/log.h>
 
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	
 	class cLuna : public cvCycleCallback
@@ -55,10 +55,10 @@ namespace nsLunaRTOS
 
 		constexpr 			ecSystemMessageClass getSystemMessageClass(uint32_t message_code);
 		
-		void 				handleSystemMessageAction(nsLunaRTOS::ecSystemMessageCode message_code);
+		void 				handleSystemMessageAction(nsLunaPLC::ecSystemMessageCode message_code);
 		
-		const char*			getSystemMessageClassText(nsLunaRTOS::ecSystemMessageClass message_class) const;
-		const char*			getSystemMessageClassColor(nsLunaRTOS::ecSystemMessageClass message_class) const;
+		const char*			getSystemMessageClassText(nsLunaPLC::ecSystemMessageClass message_class) const;
+		const char*			getSystemMessageClassColor(nsLunaPLC::ecSystemMessageClass message_class) const;
 		
 	protected:
 		virtual void		board_setup() = 0;
@@ -90,11 +90,13 @@ namespace nsLunaRTOS
 		void 				__inc_ms() {this->_ms++;};
 		
 		void 				handleSystemMessage(
-							    nsLunaRTOS::ecSystemMessageCode message_code,
+							    nsLunaPLC::ecSystemMessageCode message_code,
 							    const char* system_message,
 							    int param1,
 							    int param2
 							);
+							
+		bool				confirmRunningFirmwareImage();
 	};
 
 }

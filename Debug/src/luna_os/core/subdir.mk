@@ -4,25 +4,19 @@
 
 # Add inputs and outputs from these tool invocations to the build variables 
 CPP_SRCS += \
-../src/luna_os/core/USBService.cpp \
 ../src/luna_os/core/cBuffer.cpp \
 ../src/luna_os/core/cPhysical.cpp \
-../src/luna_os/core/cTaskManager.cpp \
-../src/luna_os/core/cUart.cpp 
+../src/luna_os/core/cTaskManager.cpp 
 
 OBJS += \
-./src/luna_os/core/USBService.o \
 ./src/luna_os/core/cBuffer.o \
 ./src/luna_os/core/cPhysical.o \
-./src/luna_os/core/cTaskManager.o \
-./src/luna_os/core/cUart.o 
+./src/luna_os/core/cTaskManager.o 
 
 CPP_DEPS += \
-./src/luna_os/core/USBService.d \
 ./src/luna_os/core/cBuffer.d \
 ./src/luna_os/core/cPhysical.d \
-./src/luna_os/core/cTaskManager.d \
-./src/luna_os/core/cUart.d 
+./src/luna_os/core/cTaskManager.d 
 
 
 # Each subdirectory must supply rules for building sources it contributes

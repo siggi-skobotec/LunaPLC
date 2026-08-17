@@ -35,20 +35,20 @@
                 <software type="firmware" build-management="luna">LunaRTOS</software>
             </core>
         </processor>
-        <module id="server-module_a" vendor="Toradex" model="Verdin i.MX 8M Plus" role="server">
+        <module id="server-module_a" vendor="Toradex" model="Verdin i.MX 8M Mini" role="server">
             <connector type="MXM3" contacts="260"/>
-            <processor id="iMX8p_a" vendor="NXP" family="i.MX" model="8M Plus" desc="Webserver, Datensenke" zephyr-soc="mimx8ml8">
-                <core id="A53_C0" desc="Server">
+            <processor id="mimx8mm" vendor="NXP" family="i.MX" model="8M mini" desc="Webserver, Datensenke" zephyr-soc="mimx8mm6">
+                <core id="C0_A53" desc="Server">
                     <architecture>Cortex-A53</architecture>
                     <software type="os">Ubuntu LTS</software>
                     <external />
                 </core>
-                <core id="A53_C1" desc="Server">
+                <core id="C1_A53" desc="Server">
                     <architecture>Cortex-A53</architecture>
                     <software type="os">Ubuntu LTS</software>
                     <external />
                 </core>
-                <core id="M7F_C0" desc="MCU/CPU bridge" zephyr-cluster="m7">
+                <core id="C4_M4F" desc="MCU/CPU bridge" zephyr-cluster="m4">
                     <architecture>Cortex-M7</architecture>
                     <fpu>true</fpu>
                     <software type="firmware" build-management="luna">Ubuntu LTS</software>

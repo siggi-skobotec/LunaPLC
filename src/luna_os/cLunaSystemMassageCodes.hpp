@@ -10,7 +10,7 @@
 
 #include <cstdint>
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	static constexpr uint32_t system_message_class_mask = 0x0000000Fu;
 	static constexpr uint32_t system_message_base_mask  = 0xFFFFFFF0u;
@@ -180,8 +180,12 @@ namespace nsLunaRTOS
 		// This indicates a corrupted scheduler control flow, an illegal state
 		// transition or inconsistent scheduler data. Deterministic cyclic execution can
 		// no longer be guaranteed.		
+
+		scheduler_not_initliced_fatal = 0x00001074u,
+		//
+		//
 		
-	    /*
+		/*
 	     * 0x00002000 .. 0x00002FFF
 	     * LunaRTOS 1 kHz scheduler timer.
 	     */
@@ -206,6 +210,10 @@ namespace nsLunaRTOS
 	    timer_1khz_frequency_fraction_warning = 0x00002052u,
 	    // The timer frequency is not cleanly divisible by 1000. The scheduler can
 	    // start, but the generated 1 ms tick may have a small systematic error.
+
+		timer_1khz_not_implementet_yet_fatal = 0x00002064u,
+		//
+		//
 
 	    /*
 	     * 0x00003000 .. 0x00003FFF

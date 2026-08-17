@@ -15,7 +15,9 @@
 
 LOG_MODULE_REGISTER(LunaRTOS_cADC, LOG_LEVEL_DBG); 
 
-namespace nsLunaRTOS
+#if defined(ADC_CONTROLLER_COUNT) && (ADC_CONTROLLER_COUNT > 0)
+
+namespace nsLunaPLC
 {
 	extern cLuna *sgLuna;
 	
@@ -25,7 +27,7 @@ namespace nsLunaRTOS
 	}
 }
  
-nsLunaRTOS::nsSPS::cADC_MCU_Channel::cADC_MCU_Channel(uint8_t adc_convert_nr, const struct adc_dt_spec &adc, uint16_t avarage_buffer) 
+nsLunaPLC::nsSPS::cADC_MCU_Channel::cADC_MCU_Channel(uint8_t adc_convert_nr, const struct adc_dt_spec &adc, uint16_t avarage_buffer) 
 										: zephyr_adc_channel(adc)
 {
 	if(adc_manager == nullptr) adc_manager = new cADC_Manager();
@@ -50,7 +52,7 @@ nsLunaRTOS::nsSPS::cADC_MCU_Channel::cADC_MCU_Channel(uint8_t adc_convert_nr, co
 
 uint8_t i = 0;
 
-bool nsLunaRTOS::nsSPS::cADC_MCU_Channel::addRawSample(uint16_t raw_value)
+bool nsLunaPLC::nsSPS::cADC_MCU_Channel::addRawSample(uint16_t raw_value)
 {
     this->latest_raw_value = raw_value;
 
@@ -75,7 +77,7 @@ bool nsLunaRTOS::nsSPS::cADC_MCU_Channel::addRawSample(uint16_t raw_value)
     return true;
 }
 
-void nsLunaRTOS::nsSPS::cADC_MCU_Channel::calculateAveragingResult()
+void nsLunaPLC::nsSPS::cADC_MCU_Channel::calculateAveragingResult()
 {
     const uint64_t n = static_cast<uint64_t>(this->averaging_counter);
 
@@ -114,12 +116,12 @@ void nsLunaRTOS::nsSPS::cADC_MCU_Channel::calculateAveragingResult()
 }			
 
 
-void nsLunaRTOS::nsSPS::cADC_MCU_Channel::setup()
+void nsLunaPLC::nsSPS::cADC_MCU_Channel::setup()
 {
 	adc_manager->setup();
 }
 
-void nsLunaRTOS::nsSPS::cADC_MCU_Channel::setAveragingSamples(uint32_t samples)
+void nsLunaPLC::nsSPS::cADC_MCU_Channel::setAveragingSamples(uint32_t samples)
 {
     if(samples == 0u)
         samples = 1u;
@@ -140,7 +142,7 @@ void nsLunaRTOS::nsSPS::cADC_MCU_Channel::setAveragingSamples(uint32_t samples)
 /* ************************************************************************** */
 
 
-void nsLunaRTOS::nsSPS::cADC_Manager::add_adc_channel(uint8_t adc_convert_nr, cADC_MCU_Channel *adc_channel)
+void nsLunaPLC::nsSPS::cADC_Manager::add_adc_channel(uint8_t adc_convert_nr, cADC_MCU_Channel *adc_channel)
 {
 	if(adc_channel == nullptr)
 	    return;
@@ -174,7 +176,7 @@ void nsLunaRTOS::nsSPS::cADC_Manager::add_adc_channel(uint8_t adc_convert_nr, cA
 	*insert_position = adc_channel;
 }
 
-void nsLunaRTOS::nsSPS::cADC_Manager::copyRawValuesToChannels(uint8_t adc_convert_nr)
+void nsLunaPLC::nsSPS::cADC_Manager::copyRawValuesToChannels(uint8_t adc_convert_nr)
 {
     cADC_MCU_Channel *channel = this->adc_channel_list[adc_convert_nr];
 
@@ -194,7 +196,7 @@ void nsLunaRTOS::nsSPS::cADC_Manager::copyRawValuesToChannels(uint8_t adc_conver
 }
 
 
-void nsLunaRTOS::nsSPS::cADC_Manager::processADCController(uint8_t adc_convert_nr)
+void nsLunaPLC::nsSPS::cADC_Manager::processADCController(uint8_t adc_convert_nr)
 {
     if(this->controller_enabled[adc_convert_nr] == false)
 	{
@@ -267,7 +269,7 @@ void nsLunaRTOS::nsSPS::cADC_Manager::processADCController(uint8_t adc_convert_n
 }
 
 
-void nsLunaRTOS::nsSPS::cADC_Manager::onTaskManagerCycle(ecTaskQueue cycle_slot, uint32_t callback_id)
+void nsLunaPLC::nsSPS::cADC_Manager::onTaskManagerCycle(ecTaskQueue cycle_slot, uint32_t callback_id)
 {
 	ARG_UNUSED(cycle_slot);
 	ARG_UNUSED(callback_id);
@@ -278,7 +280,7 @@ void nsLunaRTOS::nsSPS::cADC_Manager::onTaskManagerCycle(ecTaskQueue cycle_slot,
 	}
 }
 
-uint8_t nsLunaRTOS::nsSPS::cADC_Manager::countChannels(uint8_t adc_convert_nr) const
+uint8_t nsLunaPLC::nsSPS::cADC_Manager::countChannels(uint8_t adc_convert_nr) const
 {
     uint8_t count = 0;
 
@@ -293,7 +295,7 @@ uint8_t nsLunaRTOS::nsSPS::cADC_Manager::countChannels(uint8_t adc_convert_nr) c
     return count;
 }
 
-bool nsLunaRTOS::nsSPS::cADC_Manager::setup()
+bool nsLunaPLC::nsSPS::cADC_Manager::setup()
 {
     bool ret = true;
 
@@ -377,12 +379,12 @@ bool nsLunaRTOS::nsSPS::cADC_Manager::setup()
         this->controller_enabled[adc_convert_nr] = true;
     }//for
 
-	sgLuna->scheduleManager.createEntry(nsLunaRTOS::ecTaskQueue::fast_run, this, 50, 0);
+	sgLuna->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::fast_run, this, 50, 0);
 	
     return ret;
 }
 
-uint8_t nsLunaRTOS::nsSPS::cADC_MCU_Channel::writeAdc2048ValueDecimal(
+uint8_t nsLunaPLC::nsSPS::cADC_MCU_Channel::writeAdc2048ValueDecimal(
     char* buffer,
     uint16_t buffer_size,
     uint32_t averaged_raw_value,
@@ -495,5 +497,5 @@ uint8_t nsLunaRTOS::nsSPS::cADC_MCU_Channel::writeAdc2048ValueDecimal(
     return static_cast<uint8_t>(out - buffer);
 }
 
-
+#endif
 

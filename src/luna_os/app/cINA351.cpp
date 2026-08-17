@@ -17,7 +17,7 @@ void cINA351::setup(
       const struct gpio_dt_spec *_pin_shdn,
 	  const struct gpio_dt_spec *_pin_cal,
 	  const struct gpio_dt_spec *_pin_gs,
-	  nsLunaRTOS::nsSPS::cADC_MCU_Channel *_analog_out
+	  nsLunaPLC::nsSPS::cADC_MCU_Channel *_analog_out
    )
 {
 	this->pin_shdn = _pin_shdn;

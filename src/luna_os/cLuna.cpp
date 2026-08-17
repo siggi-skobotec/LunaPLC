@@ -12,25 +12,18 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/toolchain.h>
 #include <zephyr/sys/__assert.h>
-#include <zephyr/logging/log.h>
 
 //#include "core/cTimer1kHz.hpp"
 #include "cLuna.hpp" 
 //#include "luna_os/core/USBService.hpp"
 
+#include <zephyr/logging/log.h>
 LOG_MODULE_REGISTER(LunaPLC, LOG_LEVEL_DBG); 
 
-#define LUNAPLC_STATUS_LED_NODE DT_ALIAS(lunaplc_statusled)
-#if !DT_NODE_HAS_STATUS(LUNAPLC_STATUS_LED_NODE, okay)
-#error "Unsupported board: led0 alias is not defined"
-#endif
-static const struct gpio_dt_spec status_led =
-							GPIO_DT_SPEC_GET(LUNAPLC_STATUS_LED_NODE, gpios);		
-							
 extern void	LunaRTOS_board_setup();
 extern void LunaRTOS_board_system_loop(uint32_t ms);
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	cLuna *sgLuna = nullptr;	
 }
@@ -49,10 +42,8 @@ namespace nsLunaRTOS
  *       here to avoid C++ name mangling when referenced from C++ code.
  */
 
-void nsLunaRTOS::cLuna::setup()
+void nsLunaPLC::cLuna::setup()
 {
-	int32_t ret;
-	
 	////////////////////////////////////////////////////	
 	// USB
 	/*bool usb_ok = setupUSBService();	
@@ -62,30 +53,7 @@ void nsLunaRTOS::cLuna::setup()
 		(void) waitForTerminalDTR(K_MSEC(1500));
 		printk("Luna USB terminal active\n");
 	}//*/
-	
-	////////////////////////////////////////////////////	
-	// GPIO
-	if (!gpio_is_ready_dt(&status_led))
-	{
-		printk("Status LED GPIO not ready\n");
-		while(true);
-		return;
-	}//
 
-	ret = gpio_pin_configure_dt(&status_led, GPIO_OUTPUT_INACTIVE);
-	if (ret != 0)
-	{
-		printk("Status LED configure failed: %d\n", ret);
-		while(true);
-		return;	
-	} //
-		
-
-
-	////////////////////////////////////////////////////	
-	// 1kHz TIMER 
-	//this->timer_1khz.setup(this);
-	
 	////////////////////////////////////////////////////	
 	// Initialize the scheduler before cyclic execution starts.
 	// The cLuna instance is passed as the system callback object so that the
@@ -101,7 +69,7 @@ void nsLunaRTOS::cLuna::setup()
 }
 
 /*
-void nsLunaRTOS::cLuna::main_waiting_loop()
+void nsLunaPLC::cLuna::main_waiting_loop()
 {
 	
 	while (true)
@@ -111,7 +79,7 @@ void nsLunaRTOS::cLuna::main_waiting_loop()
 	}
 }
 
-void nsLunaRTOS::cLuna::main_1kHz_timer_loop()
+void nsLunaPLC::cLuna::main_1kHz_timer_loop()
 {
 	if((this->ms % 1000) == 0)
 	{
@@ -122,7 +90,7 @@ void nsLunaRTOS::cLuna::main_1kHz_timer_loop()
 	//LunaRTOS_board_system_loop(this->ms);
 }//*/
 
-void nsLunaRTOS::cLuna::__watchdog_reset()
+void nsLunaPLC::cLuna::__watchdog_reset()
 {
     /*
      * Dummy implementation.
@@ -131,14 +99,14 @@ void nsLunaRTOS::cLuna::__watchdog_reset()
      */
 }
 
-void nsLunaRTOS::cLuna::onTaskManagerCycle(
-    nsLunaRTOS::ecTaskQueue task_queue,
+void nsLunaPLC::cLuna::onTaskManagerCycle(
+    nsLunaPLC::ecTaskQueue task_queue,
     uint32_t callback_id
 )
 {
     switch (task_queue)
     {
-        case nsLunaRTOS::ecTaskQueue::fast_run:
+        case nsLunaPLC::ecTaskQueue::fast_run:
             this->_ms++;
 			//this->onFastRunHook();
             if(!(this->_ms % 1000))
@@ -149,15 +117,15 @@ void nsLunaRTOS::cLuna::onTaskManagerCycle(
 			}
 			break;
 
-        case nsLunaRTOS::ecTaskQueue::input:
+        case nsLunaPLC::ecTaskQueue::input:
             //this->onInputPhaseHook();
             break;
 
-        case nsLunaRTOS::ecTaskQueue::processing:
+        case nsLunaPLC::ecTaskQueue::processing:
             //this->onProcessingPhaseHook();
             break;
 
-        case nsLunaRTOS::ecTaskQueue::output:
+        case nsLunaPLC::ecTaskQueue::output:
             //this->onOutputPhaseHook();
             break;
     }
@@ -166,7 +134,7 @@ void nsLunaRTOS::cLuna::onTaskManagerCycle(
 }
 
 
-void nsLunaRTOS::cLuna::start()
+void nsLunaPLC::cLuna::start()
 {
 	sgLuna = this;
 	
@@ -180,80 +148,80 @@ void nsLunaRTOS::cLuna::start()
 }
 
 /*
-void nsLunaRTOS::cLuna::handleSystemMassage(ecSystemMessageCode error_code, const char* system_massage, uint32_t param1, uint32_t param2)
+void nsLunaPLC::cLuna::handleSystemMassage(ecSystemMessageCode error_code, const char* system_massage, uint32_t param1, uint32_t param2)
 {
 	printf(ANSI_LIGHTGREEN "LunaRTOS" ANSI_RESET " -- " ANSI_RED "FATAL SYSTEM ERROR " ANSI_RESET " -- %.3f: %s", (static_cast<double>(this->_ms)/1000.0), system_massage);
 	printf("System halted.");
 	
 }//*/
 
-constexpr nsLunaRTOS::ecSystemMessageClass nsLunaRTOS::cLuna::getSystemMessageClass(
+constexpr nsLunaPLC::ecSystemMessageClass nsLunaPLC::cLuna::getSystemMessageClass(
     uint32_t message_code
 )
 {
     const uint8_t message_class =
-        static_cast<uint8_t>(message_code & nsLunaRTOS::system_message_class_mask);
+        static_cast<uint8_t>(message_code & nsLunaPLC::system_message_class_mask);
 
     switch (message_class)
     {
         case 0x0u:
-            return nsLunaRTOS::ecSystemMessageClass::info;
+            return nsLunaPLC::ecSystemMessageClass::info;
 
         case 0x1u:
-            return nsLunaRTOS::ecSystemMessageClass::note;
+            return nsLunaPLC::ecSystemMessageClass::note;
 
         case 0x2u:
-            return nsLunaRTOS::ecSystemMessageClass::warning;
+            return nsLunaPLC::ecSystemMessageClass::warning;
 
         case 0x3u:
-            return nsLunaRTOS::ecSystemMessageClass::error;
+            return nsLunaPLC::ecSystemMessageClass::error;
 
         case 0x4u:
-            return nsLunaRTOS::ecSystemMessageClass::fatal_software_oops;
+            return nsLunaPLC::ecSystemMessageClass::fatal_software_oops;
 
         case 0x5u:
-            return nsLunaRTOS::ecSystemMessageClass::fatal_hardware_panic;
+            return nsLunaPLC::ecSystemMessageClass::fatal_hardware_panic;
 
         default:
-            return nsLunaRTOS::ecSystemMessageClass::reserved;
+            return nsLunaPLC::ecSystemMessageClass::reserved;
     }
 }
 
-void nsLunaRTOS::cLuna::handleSystemMessageAction(
-    nsLunaRTOS::ecSystemMessageCode message_code
+void nsLunaPLC::cLuna::handleSystemMessageAction(
+    nsLunaPLC::ecSystemMessageCode message_code
 )
 {
-    const nsLunaRTOS::ecSystemMessageClass message_class =
+    const nsLunaPLC::ecSystemMessageClass message_class =
         this->getSystemMessageClass(
             static_cast<uint32_t>(message_code)
         );
 
     switch (message_class)
     {
-        case nsLunaRTOS::ecSystemMessageClass::info:
-        case nsLunaRTOS::ecSystemMessageClass::note:
+        case nsLunaPLC::ecSystemMessageClass::info:
+        case nsLunaPLC::ecSystemMessageClass::note:
             break;
 
-        case nsLunaRTOS::ecSystemMessageClass::warning:
+        case nsLunaPLC::ecSystemMessageClass::warning:
             //this->warning_led_blink();
             break;
 
-        case nsLunaRTOS::ecSystemMessageClass::error:
+        case nsLunaPLC::ecSystemMessageClass::error:
             //this->error_led_on();
             //this->notify_master_sps();
             break;
 
-        case nsLunaRTOS::ecSystemMessageClass::fatal_software_oops:
+        case nsLunaPLC::ecSystemMessageClass::fatal_software_oops:
             //this->error_led_on();
             k_oops();
             break;
 
-        case nsLunaRTOS::ecSystemMessageClass::fatal_hardware_panic:
+        case nsLunaPLC::ecSystemMessageClass::fatal_hardware_panic:
             //this->error_led_on();
             k_panic();
             break;
 
-        case nsLunaRTOS::ecSystemMessageClass::reserved:
+        case nsLunaPLC::ecSystemMessageClass::reserved:
         default:
             //this->error_led_on();
             k_panic();
@@ -261,67 +229,67 @@ void nsLunaRTOS::cLuna::handleSystemMessageAction(
     }
 }
 
-const char* nsLunaRTOS::cLuna::getSystemMessageClassText(
-    nsLunaRTOS::ecSystemMessageClass message_class
+const char* nsLunaPLC::cLuna::getSystemMessageClassText(
+    nsLunaPLC::ecSystemMessageClass message_class
 ) const
 {
     switch (message_class)
     {
-        case nsLunaRTOS::ecSystemMessageClass::info:
+        case nsLunaPLC::ecSystemMessageClass::info:
             return "INFO";
 
-        case nsLunaRTOS::ecSystemMessageClass::note:
+        case nsLunaPLC::ecSystemMessageClass::note:
             return "NOTE";
 
-        case nsLunaRTOS::ecSystemMessageClass::warning:
+        case nsLunaPLC::ecSystemMessageClass::warning:
             return "WARNING";
 
-        case nsLunaRTOS::ecSystemMessageClass::error:
+        case nsLunaPLC::ecSystemMessageClass::error:
             return "ERROR";
 
-        case nsLunaRTOS::ecSystemMessageClass::fatal_software_oops:
+        case nsLunaPLC::ecSystemMessageClass::fatal_software_oops:
             return "FATAL SOFTWARE";
 
-        case nsLunaRTOS::ecSystemMessageClass::fatal_hardware_panic:
+        case nsLunaPLC::ecSystemMessageClass::fatal_hardware_panic:
             return "FATAL HARDWARE";
 
-        case nsLunaRTOS::ecSystemMessageClass::reserved:
+        case nsLunaPLC::ecSystemMessageClass::reserved:
         default:
             return "RESERVED";
     }
 }
 
 
-const char* nsLunaRTOS::cLuna::getSystemMessageClassColor(
-    nsLunaRTOS::ecSystemMessageClass message_class
+const char* nsLunaPLC::cLuna::getSystemMessageClassColor(
+    nsLunaPLC::ecSystemMessageClass message_class
 ) const
 {
     switch (message_class)
     {
-        case nsLunaRTOS::ecSystemMessageClass::info:
+        case nsLunaPLC::ecSystemMessageClass::info:
             return ANSI_WHITE;
 
-        case nsLunaRTOS::ecSystemMessageClass::note:
+        case nsLunaPLC::ecSystemMessageClass::note:
             return ANSI_LIGHTGRAY;
 
-        case nsLunaRTOS::ecSystemMessageClass::warning:
+        case nsLunaPLC::ecSystemMessageClass::warning:
             return ANSI_YELLOW;
 
-        case nsLunaRTOS::ecSystemMessageClass::error:
+        case nsLunaPLC::ecSystemMessageClass::error:
             return ANSI_RED;
 
-        case nsLunaRTOS::ecSystemMessageClass::fatal_software_oops:
-        case nsLunaRTOS::ecSystemMessageClass::fatal_hardware_panic:
+        case nsLunaPLC::ecSystemMessageClass::fatal_software_oops:
+        case nsLunaPLC::ecSystemMessageClass::fatal_hardware_panic:
             return ANSI_MAGENTA;
 
-        case nsLunaRTOS::ecSystemMessageClass::reserved:
+        case nsLunaPLC::ecSystemMessageClass::reserved:
         default:
             return ANSI_RED;
     }
 }
 
-void nsLunaRTOS::cLuna::handleSystemMessage(
-    nsLunaRTOS::ecSystemMessageCode message_code,
+void nsLunaPLC::cLuna::handleSystemMessage(
+    nsLunaPLC::ecSystemMessageCode message_code,
     const char* system_message,
     int param1,
     int param2
@@ -330,7 +298,7 @@ void nsLunaRTOS::cLuna::handleSystemMessage(
     const uint32_t raw_code =
         static_cast<uint32_t>(message_code);
 
-    const nsLunaRTOS::ecSystemMessageClass message_class =
+    const nsLunaPLC::ecSystemMessageClass message_class =
         this->getSystemMessageClass(raw_code);
 
     const double time_seconds =
@@ -368,4 +336,34 @@ void nsLunaRTOS::cLuna::handleSystemMessage(
 	 
 	 this->handleSystemMessageAction(message_code);
 }
+
+
+bool nsLunaPLC::cLuna::confirmRunningFirmwareImage()
+{
+#if defined(CONFIG_MCUBOOT_IMG_MANAGER)
+	if(boot_is_img_confirmed())
+ 	{
+ 		return true;
+ 	}
+
+ 	const int ret = boot_write_img_confirmed();
+ 	if(ret != 0)
+ 	{
+ 		printk("MCUboot image confirm failed: %d\n", ret);
+ 		return false;
+ 	}
+
+ 	printk("MCUboot image confirmed\n");
+#else
+
+	    /*
+	     * Standalone firmware without MCUboot:
+	     * there is no image trailer and nothing to confirm.
+	     */
+	    LOG_DBG("MCUboot image confirmation not required");
+
+#endif
+	return true;
+}
+
 

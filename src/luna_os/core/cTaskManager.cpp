@@ -9,7 +9,8 @@
 #include "cTaskManager.hpp"
 #include "luna_os/cLuna.hpp"
 #include "luna_os/cLunaSystemMassageCodes.hpp"
-#include "luna_os/core/USBService.hpp"
+//#include "luna_os/core/USBService.hpp"
+#include <zephyr/dfu/mcuboot.h>
 
 
 #include <new>
@@ -18,12 +19,11 @@
 #include <zephyr/kernel.h>
 #include <zephyr/dfu/mcuboot.h>
 
-#define LUNAPLC_TIMER_NODE DT_ALIAS(lunaplc_1khztimer)
+#include "zephyr/logging/log.h"
+LOG_MODULE_REGISTER(LunaPLC_cTaskManager, LOG_LEVEL_DBG); 
 
-static const struct device* const LunaPLC_1kHz_timer =
-    DEVICE_DT_GET(LUNAPLC_TIMER_NODE);
- 
-nsLunaRTOS::cScheduleEntry* nsLunaRTOS::cScheduleEntry::runTask(ecTaskQueue task_queue)
+
+nsLunaPLC::cScheduleEntry* nsLunaPLC::cScheduleEntry::runTask(ecTaskQueue task_queue)
 {
 /*
 	switch(task_queue)
@@ -48,7 +48,7 @@ nsLunaRTOS::cScheduleEntry* nsLunaRTOS::cScheduleEntry::runTask(ecTaskQueue task
 	return this->next;
 }
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
 	extern cLuna *sgLuna;
 }
@@ -57,8 +57,8 @@ namespace nsLunaRTOS
 /*******************************************************************************/
 /*******************************************************************************/
 
-nsLunaRTOS::cScheduleEntry*
-nsLunaRTOS::cScheduleManager::createEntry(
+nsLunaPLC::cScheduleEntry*
+nsLunaPLC::cScheduleManager::createEntry(
 		    ecTaskQueue queue,
 		    cvCycleCallback* task,
 		    uint8_t priority,
@@ -98,32 +98,32 @@ nsLunaRTOS::cScheduleManager::createEntry(
 }
 
 /*		
-void nsLunaRTOS::cScheduleManager::runFastRun()
+void nsLunaPLC::cScheduleManager::runFastRun()
 {
     this->runQueue(&this->tasklist_root_fastRun, ecTaskQueue::fast_run);
 }
 
 
-void nsLunaRTOS::cScheduleManager::runInput()
+void nsLunaPLC::cScheduleManager::runInput()
 {
     this->runQueue(&this->tasklist_root_input, ecTaskQueue::input);
 }
 
 
-void nsLunaRTOS::cScheduleManager::runProcessing()
+void nsLunaPLC::cScheduleManager::runProcessing()
 {
     this->runQueue(&this->tasklist_root_processing, ecTaskQueue::processing);
 }
 
 
-void nsLunaRTOS::cScheduleManager::runOutput()
+void nsLunaPLC::cScheduleManager::runOutput()
 {
     this->runQueue(&this->tasklist_root_output, ecTaskQueue::output);
 }
 //*/
 
-nsLunaRTOS::cScheduleEntry*
-nsLunaRTOS::cScheduleManager::getRootEntry(ecTaskQueue queue)
+nsLunaPLC::cScheduleEntry*
+nsLunaPLC::cScheduleManager::getRootEntry(ecTaskQueue queue)
 {
     switch (queue)
     {
@@ -142,7 +142,7 @@ nsLunaRTOS::cScheduleManager::getRootEntry(ecTaskQueue queue)
     }
 }
 
-void nsLunaRTOS::cScheduleManager::insertEntrySorted(
+void nsLunaPLC::cScheduleManager::insertEntrySorted(
     cScheduleEntry* root_entry,
     cScheduleEntry* new_entry
 )
@@ -162,7 +162,7 @@ void nsLunaRTOS::cScheduleManager::insertEntrySorted(
 }
 
 
-void nsLunaRTOS::cScheduleManager::runQueue(
+void nsLunaPLC::cScheduleManager::runQueue(
     cScheduleEntry* root_entry,
     ecTaskQueue queue
 )
@@ -176,32 +176,44 @@ void nsLunaRTOS::cScheduleManager::runQueue(
 }
 
 
-void nsLunaRTOS::cScheduleManager::init(cvCycleCallback* system_task)
+void nsLunaPLC::cScheduleManager::init(
+	cvCycleCallback* system_task
+)	
 {
-	this->tasklist_root_fastRun.priority 	= -1;
-	this->tasklist_root_fastRun.task 		= system_task;
-	this->tasklist_root_fastRun.callback_id = 37;
-	this->tasklist_root_fastRun.next = nullptr;
+	this->tasklist_root_fastRun.priority 		= -1;
+	this->tasklist_root_fastRun.task 			= system_task;
+	this->tasklist_root_fastRun.callback_id 	= 37;
+	this->tasklist_root_fastRun.next 			= nullptr;
 	
-	this->tasklist_root_input.priority 		= -1;
-	this->tasklist_root_input.task			= system_task;
-	this->tasklist_root_input.callback_id   = 128;
-	this->tasklist_root_input.next = nullptr;
+	this->tasklist_root_input.priority 			= -1;
+	this->tasklist_root_input.task				= system_task;
+	this->tasklist_root_input.callback_id   	= 128;
+	this->tasklist_root_input.next 				= nullptr;
 	
-	this->tasklist_root_processing.priority	= -1;
-	this->tasklist_root_processing.task		= system_task;
-	this->tasklist_root_processing.callback_id   = 2547;
-	this->tasklist_root_processing.next = nullptr;
-
-	this->tasklist_root_output.priority 	= -1;
-	this->tasklist_root_output.task			= system_task;
-	this->tasklist_root_output.callback_id   = 8888;
-	this->tasklist_root_output.next = nullptr;
+	this->tasklist_root_processing.priority		= -1;
+	this->tasklist_root_processing.task			= system_task;
+	this->tasklist_root_processing.callback_id  = 2547;
+	this->tasklist_root_processing.next 		= nullptr;
+	
+	this->tasklist_root_output.priority 		= -1;
+	this->tasklist_root_output.task				= system_task;
+	this->tasklist_root_output.callback_id  	= 8888;
+	this->tasklist_root_output.next 			= nullptr;
 	
 	this->next_main_entry = &this->tasklist_root_input;
 }
 
-bool nsLunaRTOS::cScheduleManager::runNextMainTask()
+void nsLunaPLC::cScheduleManager::config_mcu(
+	const device 				*timer,
+	ecTimerMode 		 		 timer_mode
+)
+{
+	this->timer_1khz_device = timer;
+	this->timer_mode = timer_mode;
+	
+}
+
+bool nsLunaPLC::cScheduleManager::runNextMainTask()
 {
 	this->next_main_entry =
         this->next_main_entry->runTask(this->active_main_phase);
@@ -217,25 +229,25 @@ bool nsLunaRTOS::cScheduleManager::runNextMainTask()
 }
 
 
-void nsLunaRTOS::cScheduleManager::advanceMainPhase()
+void nsLunaPLC::cScheduleManager::advanceMainPhase()
 {
     switch (this->active_main_phase)
     {
-        case nsLunaRTOS::ecTaskQueue::input:
-            this->active_main_phase = nsLunaRTOS::ecTaskQueue::processing;
+        case nsLunaPLC::ecTaskQueue::input:
+            this->active_main_phase = nsLunaPLC::ecTaskQueue::processing;
             break;
 
-        case nsLunaRTOS::ecTaskQueue::processing:
-            this->active_main_phase = nsLunaRTOS::ecTaskQueue::output;
+        case nsLunaPLC::ecTaskQueue::processing:
+            this->active_main_phase = nsLunaPLC::ecTaskQueue::output;
             break;
 
-        case nsLunaRTOS::ecTaskQueue::output:
-            this->active_main_phase = nsLunaRTOS::ecTaskQueue::input;
+        case nsLunaPLC::ecTaskQueue::output:
+            this->active_main_phase = nsLunaPLC::ecTaskQueue::input;
             break;
 
-        case nsLunaRTOS::ecTaskQueue::fast_run:
+        case nsLunaPLC::ecTaskQueue::fast_run:
         default:
-            nsLunaRTOS::sgLuna->handleSystemMessage(nsLunaRTOS::ecSystemMessageCode::scheduler_invalid_state_fatal,
+            nsLunaPLC::sgLuna->handleSystemMessage(nsLunaPLC::ecSystemMessageCode::scheduler_invalid_state_fatal,
                 "cScheduleManager::advanceMainPhase: invalid main-cycle phase", 0, 0
             );
             break;
@@ -245,7 +257,7 @@ void nsLunaRTOS::cScheduleManager::advanceMainPhase()
         this->getRootEntry(this->active_main_phase);
 }
 
-void nsLunaRTOS::cScheduleManager::runActiveMainTasksUntilTick(ecTaskQueue selected_phase)
+void nsLunaPLC::cScheduleManager::runActiveMainTasksUntilTick(ecTaskQueue selected_phase)
 {
     bool keep_running = true;
 
@@ -262,11 +274,91 @@ void nsLunaRTOS::cScheduleManager::runActiveMainTasksUntilTick(ecTaskQueue selec
 }
 
 
-void nsLunaRTOS::cScheduleManager::setup1kHzTimer()
+void nsLunaPLC::cScheduleManager::firstSetup1kHzTimerInterrupt()
+{
+	switch (timer_mode)
+	{
+		case ecTimerMode::DYNAMIC_TOP:
+			{
+				this->next_tick += this->ticks_per_ms;
+				const struct counter_alarm_cfg cfg = {
+					.callback = nsLunaPLC::cScheduleManager::timer1kHzCallback_DYNAMIC_TOP,
+				    .ticks = this->next_tick,
+				    .user_data = this,
+				    .flags = COUNTER_ALARM_CFG_ABSOLUTE,
+				};
+		
+				int ret =
+				    counter_set_channel_alarm(
+				        this->timer_1khz_device,
+				        0,
+				        &cfg
+				    );    
+		
+				if (ret != 0)
+				{
+				    nsLunaPLC::sgLuna->handleSystemMessage(
+						ecSystemMessageCode::timer_1khz_set_top_failed_fatal,
+				        "cScheduleManager::set_next_tick(): counter_set_top_value failed - ret = param1, next_tick=param2",
+						ret, 
+						cfg.ticks
+				    );
+				} //*/
+			}
+			break;
+		case ecTimerMode::PERIODIC_RELOAD:
+			{
+				struct counter_top_cfg top_cfg = {
+				    .ticks = counter_us_to_ticks(this->timer_1khz_device, 1000),
+				    .callback = nsLunaPLC::cScheduleManager::timer1kHzCallback_PERIDIC_RELOAD,
+				    .user_data = this,
+				    .flags = 0,
+				};
+	
+				int ret = counter_set_top_value(this->timer_1khz_device, &top_cfg);
+	
+				LOG_INF("Timer frequency=%u top=%u",
+				        counter_get_frequency(this->timer_1khz_device),
+				        counter_get_top_value(this->timer_1khz_device));				
+						
+				if (ret != 0)
+				{
+					nsLunaPLC::sgLuna->handleSystemMessage(
+						ecSystemMessageCode::timer_1khz_set_top_failed_fatal,
+					    "cScheduleManager::set_next_tick(): counter_set_top_value failed - ret = param1, next_tick=param2",
+						ret, 
+						top_cfg.ticks
+					);
+				}
+	
+				ret = counter_start(this->timer_1khz_device);
+			}
+			break;
+		default:
+			nsLunaPLC::sgLuna->handleSystemMessage(
+				nsLunaPLC::ecSystemMessageCode::timer_1khz_not_implementet_yet_fatal,
+			    "cScheduleManager::set_next_tick(): The selected TimerHandle is not implementet yet",
+				static_cast<uint32_t>(timer_mode),
+				0 
+			);
+			break;
+	}//switch
+}
+
+
+
+void nsLunaPLC::cScheduleManager::setup1kHzTimer()
 {
     int ret; 
+	
+	this->firstSetup1kHzTimerInterrupt();
 
-    this->timer_1khz_device = LunaPLC_1kHz_timer;
+    if ((this->timer_1khz_device == nullptr) || (this->timer_mode == nsLunaPLC::ecTimerMode::NO_INIT))
+	{
+		nsLunaPLC::sgLuna->handleSystemMessage(nsLunaPLC::ecSystemMessageCode::scheduler_not_initliced_fatal,
+		    "cScheduleManager::setup1kHzTimer: timer device not initiliced", 0, 0
+		);
+	}
 
     k_sem_init(
         &this->timer_1khz_sem,
@@ -276,7 +368,7 @@ void nsLunaRTOS::cScheduleManager::setup1kHzTimer()
 
     if (!device_is_ready(this->timer_1khz_device))
     {
-        nsLunaRTOS::sgLuna->handleSystemMessage(ecSystemMessageCode::timer_1khz_device_not_ready_fatal,
+        nsLunaPLC::sgLuna->handleSystemMessage(nsLunaPLC::ecSystemMessageCode::timer_1khz_device_not_ready_fatal,
             "cScheduleManager::setup1kHzTimer: timer device not ready", 0, 0
         );
     }
@@ -286,16 +378,16 @@ void nsLunaRTOS::cScheduleManager::setup1kHzTimer()
 
     if (timer_frequency == 0u)
     {
-        nsLunaRTOS::sgLuna->handleSystemMessage(ecSystemMessageCode::timer_1khz_invalid_frequency_fatal,
+        nsLunaPLC::sgLuna->handleSystemMessage(nsLunaPLC::ecSystemMessageCode::timer_1khz_invalid_frequency_fatal,
             "cScheduleManager::setup1kHzTimer: invalid timer frequency",0,0
         );
     }
 
-    const uint32_t ticks_per_ms = timer_frequency / 1000u;
+  	this->ticks_per_ms = timer_frequency / 1000u;
 
-    if (ticks_per_ms == 0u)
+    if (this->ticks_per_ms == 0u)
     {
-        nsLunaRTOS::sgLuna->handleSystemMessage(ecSystemMessageCode:: timer_1khz_frequency_too_low_fatal,
+        nsLunaPLC::sgLuna->handleSystemMessage(nsLunaPLC::ecSystemMessageCode:: timer_1khz_frequency_too_low_fatal,
             "cScheduleManager::setup1kHzTimer: timer frequency too low", 0,0 
         );
     }
@@ -307,28 +399,33 @@ void nsLunaRTOS::cScheduleManager::setup1kHzTimer()
         );
     }
 
-    const struct counter_top_cfg top_cfg =
+/*  const struct counter_top_cfg top_cfg =
     {
         .ticks = ticks_per_ms - 1u,
-        .callback = nsLunaRTOS::cScheduleManager::timer1kHzCallback,
+        .callback = nsLunaPLC::cScheduleManager::timer1kHzCallback,
         .user_data = this,
         .flags = 0,
-    };
+    }; //*/
+	
+	uint32_t now;
+	counter_get_value(this->timer_1khz_device, &now);
 
-    ret = counter_set_top_value(this->timer_1khz_device, &top_cfg);
+	this->next_tick = now + ticks_per_ms;
+	
+/*  ret = counter_set_top_value(this->timer_1khz_device, &top_cfg);
 
     if (ret != 0)
     {
-        nsLunaRTOS::sgLuna->handleSystemMessage(ecSystemMessageCode::timer_1khz_set_top_failed_fatal,
-            "cScheduleManager::setup1kHzTimer: counter_set_top_value failed",0,0
+        nsLunaPLC::sgLuna->handleSystemMessage(ecSystemMessageCode::timer_1khz_set_top_failed_fatal,
+            "cScheduleManager::setup1kHzTimer: counter_set_top_value failed - ret = param1",static_cast<uint32_t>(ret),top_cfg.ticks
         );
-    }
+    } //*/
 
     ret = counter_start(this->timer_1khz_device);
 
     if (ret != 0)
     {
-        nsLunaRTOS::sgLuna->handleSystemMessage(ecSystemMessageCode::timer_1khz_start_failed_fatal,
+        nsLunaPLC::sgLuna->handleSystemMessage(ecSystemMessageCode::timer_1khz_start_failed_fatal,
             "cScheduleManager::setup1kHzTimer: counter_start failed",0,0
         );
     }
@@ -339,23 +436,22 @@ void nsLunaRTOS::cScheduleManager::setup1kHzTimer()
     );
 }
 
-void nsLunaRTOS::cScheduleManager::schedulerLoop(
-    nsLunaRTOS::cLuna* luna
+void nsLunaPLC::cScheduleManager::schedulerLoop(
+    nsLunaPLC::cLuna* luna
 )
 {
     if (luna == nullptr)
     {
-        while (true)
-        {
-        }
-    }
+		LOG_ERR("FATAL ERROR - nsLunaPLC::cScheduleManager::schedulerLoop() needs a pointer to the LunaPLC-System -> System halted");
+		k_oops();
+	}
 
     this->setup1kHzTimer();
 	
 	/************************************/
 	// Bestätige nach einem Firmwareupdate, das
 	// Die FIrmware lebt.
-	(void) confirmRunningFirmwareImage();	
+	(void) luna->confirmRunningFirmwareImage();	
 
     while (true)
     {
@@ -378,7 +474,7 @@ void nsLunaRTOS::cScheduleManager::schedulerLoop(
 
         this->runQueue(
             &this->tasklist_root_fastRun,
-            nsLunaRTOS::ecTaskQueue::fast_run
+            nsLunaPLC::ecTaskQueue::fast_run
         );
 
 		
@@ -413,19 +509,21 @@ void nsLunaRTOS::cScheduleManager::schedulerLoop(
     }
 }
 
-bool nsLunaRTOS::cScheduleManager::is1kHzTickPending()
+bool nsLunaPLC::cScheduleManager::is1kHzTickPending()
 {
     return k_sem_count_get(&this->timer_1khz_sem) > 0u;
 }
 
-void nsLunaRTOS::cScheduleManager::timer1kHzCallback(
+void nsLunaPLC::cScheduleManager::timer1kHzCallback_DYNAMIC_TOP(
     const struct device* dev,
-    void* user_data
+    uint8_t chan_id,
+	uint32_t ticks,
+	void* user_data
 )
 {
-    ARG_UNUSED(dev);
+	ARG_UNUSED(dev);
 
-    /*
+	/*
      * Zephyr counter callbacks are plain C-style callbacks and therefore
      * cannot directly call a non-static C++ member function.
      *
@@ -433,8 +531,8 @@ void nsLunaRTOS::cScheduleManager::timer1kHzCallback(
      * This static wrapper restores the object pointer and forwards the event
      * to the real instance method.
      */
-    nsLunaRTOS::cScheduleManager* scheduler =
-        static_cast<nsLunaRTOS::cScheduleManager*>(user_data);
+    nsLunaPLC::cScheduleManager* scheduler =
+        static_cast<nsLunaPLC::cScheduleManager*>(user_data);
 
     if (scheduler != nullptr)
     {
@@ -442,7 +540,83 @@ void nsLunaRTOS::cScheduleManager::timer1kHzCallback(
     }
 }
 
-void nsLunaRTOS::cScheduleManager::handle1kHzTimerInterrupt()
+void nsLunaPLC::cScheduleManager::timer1kHzCallback_PERIDIC_RELOAD(
+		 	const struct device *dev,
+		 	void *user_data			
+		 )
 {
-    k_sem_give(&this->timer_1khz_sem);
+	ARG_UNUSED(dev);
+
+	/*
+	 * Zephyr counter callbacks are plain C-style callbacks and therefore
+	 * cannot directly call a non-static C++ member function.
+	 *
+	 * The scheduler instance is passed through user_data during timer setup.
+	 * This static wrapper restores the object pointer and forwards the event
+	 * to the real instance method.
+	 */
+	nsLunaPLC::cScheduleManager* scheduler =
+	    static_cast<nsLunaPLC::cScheduleManager*>(user_data);
+
+	if (scheduler != nullptr)
+	{
+	    scheduler->handle1kHzTimerInterrupt();
+	}
 }
+
+
+void nsLunaPLC::cScheduleManager::handle1kHzTimerInterrupt()
+{
+	switch (timer_mode)
+	{
+		case ecTimerMode::DYNAMIC_TOP:
+			{
+				this->next_tick += this->ticks_per_ms;
+				const struct counter_alarm_cfg cfg = {
+					.callback = nsLunaPLC::cScheduleManager::timer1kHzCallback_DYNAMIC_TOP,
+				    .ticks = this->next_tick,
+				    .user_data = this,
+				    .flags = COUNTER_ALARM_CFG_ABSOLUTE,
+				};
+		
+				int ret =
+				    counter_set_channel_alarm(
+				        this->timer_1khz_device,
+				        0,
+				        &cfg
+				    );    
+		
+				if (ret != 0)
+				{
+				    nsLunaPLC::sgLuna->handleSystemMessage(
+						ecSystemMessageCode::timer_1khz_set_top_failed_fatal,
+				        "cScheduleManager::set_next_tick(): counter_set_top_value failed - ret = param1, next_tick=param2",
+						ret, 
+						cfg.ticks
+				    );
+				} //*/
+			}
+			break;
+		case ecTimerMode::PERIODIC_RELOAD:
+		    /*
+		     * Hardware läuft bereits mit fester 1-ms-Periode.
+		     * Kein erneutes counter_set_top_value().
+		     */
+		    break;
+		default:
+			nsLunaPLC::sgLuna->handleSystemMessage(
+				nsLunaPLC::ecSystemMessageCode::timer_1khz_not_implementet_yet_fatal,
+			    "cScheduleManager::set_next_tick(): The selected TimerHandle is not implementet yet",
+				static_cast<uint32_t>(timer_mode),
+				0 
+			);
+			break;
+	}//switch
+	
+	k_sem_give(&this->timer_1khz_sem);
+}
+
+
+
+
+

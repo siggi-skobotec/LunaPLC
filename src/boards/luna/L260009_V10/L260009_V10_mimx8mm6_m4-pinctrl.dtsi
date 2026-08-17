@@ -1,0 +1,44 @@
+/*
+ * Copyright (c) 2026
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+#include <nxp/nxp_imx/mimx8mm6dvtlz-pinctrl.dtsi>
+
+&pinctrl {
+
+	/*
+	 * UART2 - M4 debug interface
+	 *
+	 * RX + TX.
+	 * No RTS/CTS.
+	 */
+	uart2_debug: uart2_debug {
+		group0 {
+			pinmux =
+				<&iomuxc_sai3_txfs_uart_tx_uart2_rx>,
+				<&iomuxc_sai3_txc_uart_rx_uart2_tx>;
+	
+			slew-rate = "fast";
+			drive-strength = "x6";
+		};
+	};
+
+
+	/*
+	 * UART4 - LunaPLC bus
+	 *
+	 * RX + TX.
+	 * No RTS/CTS.
+	 */
+	uart4_luna: uart4_luna {
+		group0 {
+			pinmux =
+				<&iomuxc_uart4_rxd_uart_rx_uart4_rx>,
+				<&iomuxc_uart4_txd_uart_tx_uart4_tx>;
+
+			slew-rate = "fast";
+			drive-strength = "x6";
+		};
+	};
+};

@@ -4,3 +4,4 @@ board:
   vendor: SkoBoTec UG
   socs:
     - name: mcxe31b
+    - name: mimx8mm6
