@@ -1,0 +1,160 @@
+# Luna-PLC — Agent Instructions
+
+Purpose: coding-agent context. Do not duplicate the project overview from `README.md`.
+
+## READ FIRST
+
+For every non-trivial task:
+
+1. `README.md` — canonical project identity, goals, offline/open-source/open-hardware philosophy, repository scope.
+2. Public headers of the affected subsystem.
+3. Relevant files under `docs/`.
+4. Existing implementation and tests.
+
+Authority by scope:
+
+```text
+README.md            high-level project direction
+AGENTS.md            cross-cutting agent/code rules
+docs/<subsystem>/    subsystem architecture and canonical design decisions
+public headers       local API/ownership/timing contracts
+implementation       current state, not automatically design authority
+```
+
+If these disagree: do not guess silently. Identify and resolve/report the conflict.
+
+## REPOSITORY BOUNDARY
+
+`luna-plc/` is the Git repository.
+
+Sibling workspace directories such as `../bootloader`, `../build`, `../modules`, `../zephyr` are generated/external. Do not modify persistent state outside the repository unless explicitly requested.
+
+```text
+docs/               architecture/design documentation
+hardware/           published hardware design sources/exports
+scripts/bootstrap/  workspace bootstrap
+scripts/luna/       Luna tooling
+src/apps/           concrete firmware roles
+src/boards/         Zephyr board/target descriptions
+src/common/         generic code independent from LunaOS
+src/config/         shared configuration
+src/luna_os/        LunaOS runtime + integrated subsystems
+zephyr/module.yml   Zephyr module metadata
+```
+
+`zephyr/module.yml` belongs there; it is not board data.
+
+`docs/hardware/` = documentation.  
+`hardware/` = KiCad/PDF hardware design data.
+
+## TERMINOLOGY
+
+```text
+Luna-PLC  complete project/platform
+LunaOS    embedded runtime
+DeSAB     native Luna inter-node communication
+```
+
+Do not introduce new `LunaRTOS` / `luna-rtos` naming. Existing occurrences are legacy; migrate only deliberately.
+
+## HARD ARCHITECTURE RULES
+
+- Local hardware owner performs time-critical control.
+- DeSAB is coordination/communication, never a hard-real-time dependency.
+- Luna nodes are intelligent controllers, not dumb remote I/O.
+- Application APIs describe physical/process meaning, not routing/bus/register details.
+- Third-party/native protocols terminate at the Luna node owning that interface.
+- Generic code must not depend on one board/transport unless responsibility requires it.
+- Runtime behavior must be bounded: prefer static storage, fixed buffers, bounded queues, pools, explicit ownership.
+- Avoid dynamic allocation in real-time paths.
+- Resource exhaustion is an expected state; handle it deterministically.
+- Offline/full operation must not require cloud, activation, license server, remote AI, or permanent Internet.
+- Master is a configured runtime role; do not add dynamic master migration without explicit architecture revision.
+- `DEGRADED` behavior is application policy; runtime provides mechanism, not machine-specific safety decisions.
+
+## DeSAB WORK
+
+Before changing packet/routing/discovery/commissioning/security code, locate and read the current:
+
+```text
+packet-and-protocols.md
+network-topology.md
+```
+
+Do not rely on old paths in comments/history.
+
+Critical DeSAB invariants:
+
+- raw packet is transport-independent
+- packet carries final logical source/destination
+- transport-native addressing stays outside the raw packet
+- generic routing and transport endpoint resolution are separate
+- router does not require application payload interpretation
+- packet memory/ownership stays bounded
+- wire-format changes are compatibility-sensitive
+
+The design docs intentionally leave some decisions open. Do not make an unresolved detail canonical just because one implementation is convenient. If a task requires such a choice, make it explicit and update the relevant design document.
+
+For identity, commissioning, placement protection, routing assistance, master topology, and `DEGRADED` behavior: read the topology document; do not reproduce those rules from memory.
+
+## CODE PLACEMENT
+
+```text
+src/apps/       role-specific application/firmware
+src/boards/     board, SoC/core, Devicetree, board config
+src/luna_os/    LunaOS/runtime-specific logic and subsystems
+src/common/     genuinely generic helpers only
+src/config/     shared project configuration
+scripts/luna/   reusable development/build tooling
+scripts/bootstrap/
+                workspace bootstrap only
+docs/           architecture/design explanation
+hardware/       hardware design source/export
+```
+
+Rules:
+
+- Shared runtime logic does not belong in an app.
+- LunaOS-specific logic does not belong in `src/common/`.
+- Transport-specific behavior stays below transport-independent APIs.
+- Do not create a second source of truth for configuration or architecture.
+- Do not treat generated workspace content as repository source.
+
+## CHANGE RULES
+
+- Understand the existing path before adding a parallel one.
+- Prefer small coherent changes; avoid unrelated refactors.
+- Preserve layer boundaries and explicit ownership/lifetime.
+- Reuse existing abstractions where responsibilities match.
+- Do not invent protocol constants, wire layouts, security behavior, hardware facts, or undocumented assumptions.
+- Preserve compatibility unless the task explicitly changes it.
+- Make compatibility breaks visible in code + docs.
+- Update docs when architecture, public API, wire behavior, ownership/lifetime rules, or previously-open design decisions become canonical.
+- Do not dump subsystem detail into `README.md`.
+- Do not duplicate README philosophy into `AGENTS.md`; reference it.
+- Public headers should document relevant responsibility, ownership, timing/ISR context, layer boundaries, and error/exhaustion behavior.
+- Do not modify Git history/remotes, credentials, external systems, or physical hardware without explicit approval.
+
+## VERIFICATION
+
+Use the project tooling described in `README.md`.
+
+Before completion, where practical:
+
+```text
+build affected target(s)
+run relevant tests
+check unintended/generated changes
+update required docs
+report exactly what was/was not verified
+```
+
+Never claim a build/test/flash succeeded unless it actually ran successfully.
+
+## LICENSE
+
+Software: **Apache-2.0**.
+
+Do not assume the software license applies to `hardware/`; hardware files have separate licensing terms.
+
+Follow existing repository header/SPDX conventions when adding new source files.

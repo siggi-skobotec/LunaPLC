@@ -1,7 +1,6 @@
-name: luna-rtos
+name: luna-plc
 
 build:
   settings:
     board_root: src
-    dts_root: src
   sysbuild-cmake: scripts/luna/sysbuild

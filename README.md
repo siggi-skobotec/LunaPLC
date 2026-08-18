@@ -1,337 +1,249 @@
-# LunaOS Source Tree
+# Luna-PLC
 
-> **Development status: Pre-Alpha**
+> **Open. Transparent. Modern.**
 >
-> LunaOS is under active development. Its software architecture, APIs, supported hardware platforms and repository structure may change without notice.
->
-> This repository is published to support collaborative development, technical documentation and early evaluation. It is not currently recommended for production use or safety-critical applications. No long-term API or compatibility guarantees have been defined yet.
+> **Development status: Pre-Alpha** — Luna-PLC is under active development. Interfaces, architecture and supported hardware may still change.
 
-## License status
+**Luna-PLC** is an open-source PLC and embedded automation platform built around modern microcontrollers, SoCs and Zephyr. It combines distributed control, open hardware, deterministic local execution and modern engineering tools with one central goal: industrial control should remain understandable, adaptable and fully usable without proprietary cloud services or license servers.
 
-Apache License 2.0 is the intended license for LunaOS.
+## What Luna-PLC stands for
 
-Final approval by all project stakeholders is still pending. The project has not yet been formally released. Once the license decision has been approved, this section will be replaced by a definitive license statement.
+- **Open source from software to hardware** — source code, protocols, tools, documentation and the hardware designs of publicly sold Luna-PLC components are intended to be inspectable and reusable.
+- **Low-cost hardware with modern performance** — current high-performance MCUs and SoCs are used instead of relying on expensive proprietary PLC hardware.
+- **Distributed intelligence** — Luna nodes are autonomous controllers. Time-critical tasks stay close to the sensors and actuators they belong to.
+- **Modern operation with a low entry threshold** — technicians with solid basic technical knowledge should be able to operate, diagnose and commission a system without mastering a vendor-specific PLC ecosystem first.
+- **Programs that describe the machine** — control applications should focus on physical functions and understandable plant roles instead of exposing communication and implementation details unnecessarily.
+- **Modern programming concepts** — Luna-PLC is designed for current and future engineering workflows, including intelligent and AI-assisted tools where they provide real value.
+- **Offline-first and vendor-independent** — full functionality must not depend on an external cloud, activation service, proprietary server infrastructure or license server.
+- **Two deployment models, one platform** — Luna-PLC can be used as a conventional PLC or embedded directly into a device that needs its own local controller.
 
-## Repository scope
+---
 
-This directory contains the version-controlled source tree of the LunaOS project.
+## Getting started with `luna.py`
 
-Only this `src/` directory is intended to be maintained as a Git repository. Local working data, build artifacts, datasheets, measurement data, pin matrices, external spreadsheets and machine-specific helper scripts do not belong in this repository. They should instead be stored in the local development environment or in an appropriate shared storage system such as Nextcloud.
+`luna.py` is the central workspace, build and flashing tool for Luna-PLC.
 
-Reusable scripts that are part of the project workflow may be stored in the `scripts/` directory. Scripts containing local paths, credentials or machine-specific configuration must remain outside the repository.
+### Bootstrap
 
-## Design concept
+Start with:
 
-LunaOS is not a single firmware image for a single circuit board. The project contains multiple firmware instances for different assemblies, microcontrollers, system-on-chips and processor cores.
+**[`scripts/bootstrap/luna.py`](scripts/bootstrap/luna.py)**
 
-The directory structure deliberately represents the following technical hierarchy:
+Create an **empty directory with at least 10 GB of free space**, place the bootstrap script there and run it:
 
-```
-Assembly / board
-    → Microcontroller / SoC
-        → Processor core
-            → Firmware instance
-```
+```bash
+mkdir luna-workspace
+cd luna-workspace
 
-Example:
-
-```
-apps/L290013/MCX_N947/M33_0/
-```
-
-This path describes the following firmware instance:
-
-```
-Assembly:        L290013
-Microcontroller: MCX_N947
-Processor core:  M33_0
+# Copy scripts/bootstrap/luna.py into this directory
+python3 luna.py
 ```
 
-The deep directory structure is intentional. It prevents different hardware views, board revisions, microcontrollers and processor cores from being mixed together under short or ambiguous names.
+The bootstrap script creates and prepares the remaining workspace automatically, including the Luna-PLC repository, Zephyr and the required dependencies.
 
-## Directory structure
+After bootstrap, use the workspace `luna.py` launcher.
 
+### Find available targets
+
+```bash
+./luna.py list
 ```
-src/
-├── apps/
-├── boards/
-├── boards_common/
-├── luna_os/
-├── common/
+
+Additional information and available commands:
+
+```bash
+./luna.py info
+./luna.py --help
+```
+
+### Build firmware
+
+```bash
+./luna.py build <BOARD> <MCU> <CORE>
+```
+
+For a complete multi-core build where supported:
+
+```bash
+./luna.py build <BOARD> <MCU> full
+```
+
+### Flash firmware
+
+After a successful build:
+
+```bash
+./luna.py flash
+```
+
+---
+
+## Documentation
+
+This README describes the identity and direction of Luna-PLC. Detailed technical decisions belong in the [`docs/`](docs/) directory.
+
+Important areas include:
+
+- [`docs/luna_os/`](docs/luna_os/) — LunaOS architecture, runtime concepts and integrated subsystems
+- [`docs/hardware/`](docs/hardware/) — hardware-related documentation
+- [`AGENTS.md`](AGENTS.md) — concise repository and architecture guidance for Codex and other development agents
+
+The README is the canonical high-level description of the project. More specialized documents should extend it rather than redefine its philosophy.
+
+---
+
+## Open software and open hardware
+
+Open source is a core design principle of Luna-PLC, not only a software license choice.
+
+The project aims to keep the technologies required to understand, build, operate and maintain a Luna system transparent and documented. This includes software, protocols, development tools, configuration formats and the hardware that forms the platform.
+
+Hardware products that are publicly sold as Luna-PLC components are published in [`hardware/`](hardware/). The repository contains the corresponding **KiCad design files** together with **PDF exports of schematics and board layouts**.
+
+The intention is simple: a user should not need privileged vendor-only information to understand how a Luna-PLC system works.
+
+---
+
+## Distributed control
+
+Luna-PLC is built around decentralized controllers rather than one central CPU surrounded by passive remote I/O.
+
+Individual nodes should handle suitable control tasks locally and communicate higher-level state and commands across the system. This keeps fast control close to the physical process, reduces unnecessary dependencies between devices and allows parts of a machine to retain useful autonomy.
+
+The network coordinates the controllers; it should not become an unnecessary requirement for every local control decision.
+
+---
+
+## Designed to be understandable
+
+A control program should primarily describe the machine and its process.
+
+Where possible, users should work with understandable functions, physical values and plant roles rather than low-level implementation details. Technical detail must remain available for diagnosis and development, but it should appear where it is useful rather than dominate normal operation.
+
+The same principle applies to commissioning: Luna-PLC should automate what can be determined reliably and ask the operator only where a real decision is required.
+
+---
+
+## Modern engineering without external dependency
+
+Luna-PLC is intended to support modern development methods instead of reproducing traditional PLC workflows unchanged.
+
+Future tooling may include graphical interfaces, higher-level programming methods, conversational assistance and AI-assisted development — including workflows that today might be described as *vibe coding*.
+
+These tools are optional layers above the control system.
+
+A generated control application must remain local, inspectable, versionable and executable without depending on the cloud service, AI model or engineering interface that helped create it.
+
+A Luna-PLC installation should therefore remain fully usable offline.
+
+---
+
+## One platform, two roles
+
+Luna-PLC is intended for both classic automation and deeply integrated embedded control.
+
+### Conventional PLC
+
+A Luna controller can act as the central or distributed controller of a small or medium automation system.
+
+### Embedded controller
+
+The same architecture can be integrated directly into a sensor, actuator, laboratory device, machine subsystem or other product that requires local control.
+
+This makes the boundary between a PLC and an intelligent device a deployment choice rather than a completely different software architecture.
+
+---
+
+## LunaOS
+
+**Luna-PLC** is the overall project.
+
+**LunaOS** is its embedded runtime environment. It is built on Zephyr and provides the common runtime, scheduling, device abstraction and system services used by Luna firmware.
+
+Board- and application-specific firmware lives around this common runtime rather than duplicating it.
+
+---
+
+## Workspace and repository layout
+
+The bootstrap script creates a complete development workspace. Only **`luna-plc/`** is the Luna-PLC Git repository; the surrounding directories are generated or obtained from other sources.
+
+A typical workspace looks like this:
+
+```text
+workspace/
+├── bootloader/
+├── build/
+├── luna-plc/       # Luna-PLC Git repository
+├── modules/
+└── zephyr/
+```
+
+The repository itself is intentionally compact:
+
+```text
+luna-plc/
+├── docs/
+│   ├── hardware/
+│   └── luna_os/
+├── hardware/
 ├── scripts/
-├── tests/
-├── west.yml
-├── CMakeLists.txt
-├── README.md
-└── .gitignore
+│   ├── bootstrap/
+│   └── luna/
+├── src/
+│   ├── apps/
+│   ├── boards/
+│   ├── common/
+│   ├── config/
+│   └── luna_os/
+└── zephyr/
 ```
 
-## apps/
+### `docs/`
 
-Dieses Verzeichnis enthält die konkreten Firmware-Instanzen.
+Human-readable design and architecture documentation.
 
-Struktur:
+### `hardware/`
 
-    apps/<BOARD>/<MCU>/<CORE>/
+Open hardware design data for publicly available Luna-PLC hardware, including KiCad sources and PDF exports.
 
-Beispiele:
+### `scripts/`
 
-    apps/L290013/MCX_N947/M33_0/
-    apps/L290013/MCX_N947/M33_1/
-    apps/L290013/MCX_E31B/M7_0/
-    apps/L290013/iMX8MP/M7F_0/
-    apps/L290015/MCX_A156/M33_0/
+Project tooling. `bootstrap/` prepares a new workspace; `luna/` contains the development tooling used inside it.
 
-Eine App beschreibt nur die konkrete Firmware-Rolle für eine bestimmte Hardware-Sicht. Gemeinsame Laufzeitlogik gehört nicht in die App, sondern nach `luna_os/`.
+### `src/`
 
-Typische Dateien:
+The actual firmware source tree:
 
-    app.cpp
-    app.h
-    prj.conf
-    app.overlay
-    CMakeLists.txt
+- `apps/` — application-specific firmware roles
+- `boards/` — target hardware definitions
+- `common/` — reusable general-purpose code
+- `config/` — shared project configuration
+- `luna_os/` — the LunaOS runtime and integrated subsystems
 
-Typische LunaOS-Einstiegspunkte:
+The generated workspace outside `luna-plc/` is not part of the repository and should not be treated as project source.
 
-    void lunaos_core_setup();
-    void lunaos_sps_setup();
-    void lunaos_hf_loop();
-    void lunaos_loop();
+---
 
-## boards/
+## Development principles
 
-Dieses Verzeichnis enthält die Zephyr-Board-Beschreibungen für die einzelnen Hardware-Sichten.
+Luna-PLC should remain easy to understand not only for its original developers, but also for future contributors and automated development tools.
 
-Struktur:
+Changes should therefore preserve a few basic rules:
 
-    boards/<BOARD>/<MCU>/<CORE>/
+- keep architecture and responsibility boundaries clear
+- prefer reusable solutions over board-specific shortcuts
+- keep runtime behavior bounded and predictable
+- document important design decisions
+- keep public interfaces and formats understandable
+- avoid dependencies that compromise offline operation or vendor independence
 
-Beispiele:
+Implementation details belong in the corresponding source files and technical documents. The README should remain the concise statement of what Luna-PLC is and what the project is trying to achieve.
 
-    boards/L290013/MCX_N947/M33_0/
-    boards/L290013/MCX_N947/M33_1/
-    boards/L290013/MCX_E31B/M7_0/
-    boards/L290013/iMX8MP/M7F_0/
-    boards/L290015/MCX_A156/M33_0/
+---
 
-Auch wenn mehrere Einträge dieselbe physische Baugruppe betreffen, können sie unterschiedliche Zephyr-Buildziele darstellen.
+## License
 
-Das ist besonders bei Mehrkern-Mikrocontrollern wichtig, da jeder Core eine eigene Sicht auf RAM, Peripherie, Interrupts, Debug-Schnittstellen und Kommunikationskanäle besitzen kann.
+Luna-PLC software is licensed under the **Apache License 2.0**.
 
-Typische Dateien:
-
-    board.yml
-    board.dts
-    board_defconfig
-    pinctrl.dtsi
-    Kconfig.board
-    board.cmake
-
-## boards_common/
-
-Dieses Verzeichnis enthält gemeinsame Devicetree-Fragmente und Hardwarebeschreibungen, die von mehreren Board-Beschreibungen verwendet werden.
-
-Beispiele:
-
-    boards_common/L290013/L290013_common.dtsi
-    boards_common/L290013/MCX_N947_common.dtsi
-    boards_common/L290013/MCX_N947_memory.dtsi
-    boards_common/L290015/L290015_common.dtsi
-
-Gemeinsame Hardwareinformationen sollen hier abgelegt werden, damit sie nicht mehrfach gepflegt werden müssen.
-
-Core-spezifische Festlegungen gehören dagegen in das jeweilige Verzeichnis unter `boards/`.
-
-## luna_os/
-
-Dieses Verzeichnis enthält den eigentlichen LunaOS-Kern.
-
-LunaOS ist keine optionale Bibliothek, sondern die zentrale Laufzeitumgebung dieses Projektes. Die Apps werden um LunaOS herum aufgebaut und stellen nur die konkrete Firmware-Rolle bereit.
-
-Mögliche Struktur:
-
-    luna_os/
-    ├── main.cpp
-    ├── luna_os.cpp
-    ├── luna_os.h
-    ├── core/
-    ├── subsystems/
-    └── devices/
-
-### luna_os/core/
-
-Zentrale Laufzeitfunktionen von LunaOS.
-
-Typische Inhalte:
-
-- Initialisierung
-- Zyklussteuerung
-- Scheduler-nahe Funktionen
-- Fehlerzustände
-- interne Systemmechanismen
-
-### luna_os/subsystems/
-
-Tief in LunaOS integrierte Subsysteme.
-
-Beispiel:
-
-    luna_os/subsystems/desab/
-
-DeSAB ist kein einfacher Gerätetreiber, sondern Teil der Kommunikations-, Routing- und Systemebene von LunaOS.
-
-### luna_os/devices/
-
-LunaOS-Gerätemodelle und abstrahierte Prozessabbilder.
-
-Beispiele:
-
-    luna_os/devices/analog/
-    luna_os/devices/portmap/
-    luna_os/devices/power/
-
-Diese Komponenten stellen keine losgelösten externen Treiber dar, sondern sind Teil der LunaOS-Sicht auf die Hardware.
-
-## common/
-
-Dieses Verzeichnis enthält allgemeine Hilfsfunktionen, die keine direkte Abhängigkeit zum LunaOS-Kern besitzen.
-
-Beispiele:
-
-    common/luna_math.cpp
-    common/luna_math.h
-    common/misc.cpp
-    common/misc.h
-    common/dict.cpp
-    common/dict.h
-
-Code in `common/` soll möglichst klein, allgemein und wiederverwendbar bleiben.
-
-Falls eine Funktion nur innerhalb von LunaOS sinnvoll ist, gehört sie nach `luna_os/`.
-
-## scripts/
-
-Dieses Verzeichnis enthält Skripte, die zum Repository gehören und reproduzierbare Arbeitsschritte unterstützen.
-
-Beispiele:
-
-    scripts/build_all.sh
-    scripts/build_L290013_MCX_N947_M33_0.sh
-    scripts/build_L290013_MCX_N947_M33_1.sh
-    scripts/check_format.sh
-
-In dieses Verzeichnis gehören nur Skripte, die auch auf anderen Entwicklungsrechnern sinnvoll ausgeführt werden können oder zumindest als Teil des Projektes nachvollziehbar sind.
-
-Nicht hierher gehören:
-
-- lokale Pfaddefinitionen
-- persönliche Shell-Konfigurationen
-- rechnerabhängige venv-Aktivierung
-- lokale Adapter- oder Programmer-Pfade
-- temporäre Testscripte ohne Projektbezug
-
-Solche Skripte gehören in das lokale Arbeitsverzeichnis außerhalb dieses Repositories.
-
-## tests/
-
-Dieses Verzeichnis enthält Tests für einzelne Komponenten, Protokolle, Parser, Hilfsklassen und LunaOS-Mechanismen.
-
-Mögliche Inhalte:
-
-    tests/desab_packet_test/
-    tests/portmap_test/
-    tests/analog_test/
-    tests/luna_math_test/
-
-Tests sollen nach Möglichkeit so aufgebaut werden, dass einzelne Komponenten unabhängig von der Zielhardware überprüft werden können.
-
-## Namenskonvention
-
-Für Zielpfade wird nach Möglichkeit folgendes Schema verwendet:
-
-    <BOARD>/<MCU>/<CORE>
-
-Beispiele:
-
-    L290013/MCX_N947/M33_0
-    L290013/MCX_N947/M33_1
-    L290013/MCX_E31B/M7_0
-    L290013/iMX8MP/M7F_0
-    L290015/MCX_A156/M33_0
-
-### BOARD
-
-`BOARD` beschreibt die Baugruppe, Leiterplatte oder Systemeinheit.
-
-Beispiele:
-
-    L290013
-    L290015
-
-### MCU
-
-`MCU` beschreibt den Mikrocontroller, SoC oder Prozessorbaustein innerhalb der Baugruppe.
-
-Beispiele:
-
-    MCX_N947
-    MCX_E31B
-    MCX_A156
-    iMX8MP
-
-### CORE
-
-`CORE` beschreibt den Zielkern der Firmware.
-
-Beispiele:
-
-    M33_0
-    M33_1
-    M7_0
-    M7F_0
-
-Die Nummerierung der Cores soll sich nach Möglichkeit an der Bezeichnung des Herstellers oder der verwendeten Zephyr-/SoC-Beschreibung orientieren.
-
-## Lokale Arbeitsumgebung
-
-Dieses Repository enthält bewusst nicht alle Daten, die während der Entwicklung verwendet werden.
-
-Eine typische lokale Arbeitsumgebung kann zum Beispiel so aussehen:
-
-    project/
-    ├── workspace/      # lokale oder synchronisierte Arbeitsdaten
-    ├── build/          # Build-Artefakte
-    ├── scripts/        # lokale, rechnerabhängige Hilfsskripte
-    └── src/            # dieses Git-Repository
-
-Nur `src/` ist als Git-Repository vorgesehen.
-
-## Nicht versionierte Daten
-
-Folgende Daten sollen nicht Bestandteil dieses Repositories sein:
-
-- Build-Verzeichnisse
-- Compiler-Zwischendaten
-- erzeugte Binärdateien
-- lokale virtuelle Umgebungen
-- lokale Toolchain-Pfade
-- lokale Programmer-Konfigurationen
-- Datenblätter
-- Messdaten
-- externe Tabellen
-- Pinmatrizen
-- persönliche Notizen
-- temporäre Exportdateien
-
-Diese Daten werden außerhalb des Repositories gepflegt.
-
-## Pflegehinweise
-
-Die Struktur dieses Projektes wird sich während der Entwicklung voraussichtlich weiter verändern.
-
-Wenn Verzeichnisse verschoben, umbenannt oder in ihrer Bedeutung geändert werden, soll diese Datei entsprechend angepasst werden.
-
-Diese README soll nicht jede einzelne Datei erklären. Sie soll erklären, warum die Struktur existiert und welche Art von Inhalt an welcher Stelle erwartet wird.
-
-Detailinformationen gehören nach Möglichkeit in lokale `README.md`-Dateien der jeweiligen Unterverzeichnisse.
+This licensing statement applies to the software components of the project. Hardware design files are treated separately under their applicable licensing terms.
