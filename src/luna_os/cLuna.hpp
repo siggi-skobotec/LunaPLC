@@ -1,17 +1,32 @@
 /*
- * cLuna.h
+ * LunaPLC
+ * --------------------------------------------------------------------------
+ * Project:     LunaPLC 0.1.1
+ * File:        cLuna.hpp
+ * Iteration:   2
+ * Created:     2026-05-19
  *
- *  Created on: 19.05.2026
- *      Author: skoda
+ * Description:
+ *   Central LunaOS runtime owner and setup boundary for scheduler, global
+ *   namespace and generic device registry infrastructure.
+ *
+ * Developed with AI-assisted software engineering tools.
+ *
+ * SPDX-FileCopyrightText: 2026 SkoBoTec UG
+ * SPDX-License-Identifier: Apache-2.0
+ * --------------------------------------------------------------------------
  */
 
 #ifndef LUNA_OS_CLUNA_HPP_
 #define LUNA_OS_CLUNA_HPP_
 
 #include <cstdint>
+#include <utility>
 
 //#include "core/cTimer1kHz.hpp"
 #include "core/cTaskManager.hpp"
+#include "core/cLunaNamespace/cLunaDeviceRegistry.hpp"
+#include "core/cLunaNamespace/cLunaNamespace.hpp"
 #include "cLunaSystemMassageCodes.hpp"
 
 #define ANSI_RESET   "\033[0m"
@@ -49,9 +64,24 @@ namespace nsLunaPLC
 	
 		void 				setup();
 
+		/**
+		 * Freeze all central setup infrastructure before scheduler ownership is
+		 * transferred. Registry sealing precedes Namespace sealing so no device
+		 * can be created after its publication tree becomes immutable.
+		 */
+		void                sealSetupInfrastructure() noexcept;
+
 		void 				main_waiting_loop();
 		
 		uint64_t			_ms = 0;
+
+		/**
+		 * Device objects must outlive Namespace leaves which borrow them. Member
+		 * declaration order therefore places the Registry first: C++ destroys
+		 * luna_namespace_ first and device_registry_ afterwards.
+		 */
+		cLunaDeviceRegistry device_registry_;
+		cLunaNamespace       luna_namespace_;
 
 		constexpr 			ecSystemMessageClass getSystemMessageClass(uint32_t message_code);
 		
@@ -65,6 +95,65 @@ namespace nsLunaPLC
 		
 	public:
 		cScheduleManager	scheduleManager;
+
+		/**
+		 * @brief Access the one global LunaPLC namespace owned by this runtime.
+		 *
+		 * Setup callers may publish supported objects until cLuna seals the tree
+		 * after board_setup(). Runtime callers may perform occasional diagnostic
+		 * lookup, but cyclic control code should retain setup-resolved pointers.
+		 */
+		[[nodiscard]]
+		cLunaNamespace& lunaNamespace() noexcept
+		{
+			return luna_namespace_;
+		}
+
+		[[nodiscard]]
+		const cLunaNamespace& lunaNamespace() const noexcept
+		{
+			return luna_namespace_;
+		}
+
+		/**
+		 * @brief Access the sole owner of registered Luna device representations.
+		 *
+		 * The Registry contains no hardware operations or booking policy. Concrete
+		 * device types are introduced separately and remain type-specific.
+		 */
+		[[nodiscard]]
+		cLunaDeviceRegistry& deviceRegistry() noexcept
+		{
+			return device_registry_;
+		}
+
+		[[nodiscard]]
+		const cLunaDeviceRegistry& deviceRegistry() const noexcept
+		{
+			return device_registry_;
+		}
+
+		/**
+		 * @brief Create and publish a future concrete device in central storage.
+		 *
+		 * This generic facade prevents application code from constructing a
+		 * parallel Registry or publishing a separately owned device accidentally.
+		 * T supplies its own Zephyr handle/specification semantics and namespace
+		 * type trait; cLuna adds no type-specific behavior.
+		 */
+		template<typename T, typename... Args>
+		[[nodiscard]]
+		sLunaDeviceRegistrationResult registerDevice(
+			const char* const path,
+			T*& device,
+			Args&&... args) noexcept
+		{
+			return device_registry_.createDevice<T>(
+				luna_namespace_,
+				path,
+				device,
+				std::forward<Args>(args)...);
+		}
 
 //		uint32_t			us_activ_running = 0;
 //		uint32_t			us_activ_per_second = 0;

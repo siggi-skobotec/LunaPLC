@@ -15,7 +15,7 @@
  
 LOG_MODULE_REGISTER(thermo, LOG_LEVEL_DBG); 
  
-void nsLunaRTOS::cThermo::init( const struct gpio_dt_spec shdn,
+void nsLunaPLC::cThermo::init( const struct gpio_dt_spec shdn,
 	                            const struct gpio_dt_spec cal,
      	                        const struct gpio_dt_spec gs,
 	                            const struct adc_dt_spec  adc)
@@ -28,7 +28,7 @@ void nsLunaRTOS::cThermo::init( const struct gpio_dt_spec shdn,
 	this->adc_mv        = 0;
 }
 
- void nsLunaRTOS::cThermo::setup()
+ void nsLunaPLC::cThermo::setup()
  {
 	int ret;
 
@@ -65,7 +65,7 @@ void nsLunaRTOS::cThermo::init( const struct gpio_dt_spec shdn,
 	printk("Thermo setup ok\n"); 
 }
 
- void nsLunaRTOS::cThermo::measure()
+ void nsLunaPLC::cThermo::measure()
  {
 	int ret = adc_read_dt(&adc_channel, &adc_seq);
     if (ret != 0)
@@ -78,7 +78,7 @@ void nsLunaRTOS::cThermo::init( const struct gpio_dt_spec shdn,
 	adc_raw_to_millivolts_dt(&adc_channel,  &adc_mv);
  }
  
- float nsLunaRTOS::cThermo::get_volt()
+ float nsLunaPLC::cThermo::get_volt()
  {
 	float volt = static_cast<float>(this->adc_raw) / 20000.0f;
 	return volt;

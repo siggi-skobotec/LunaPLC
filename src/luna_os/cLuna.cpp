@@ -1,8 +1,9 @@
 /*
- * cLuna.cpp
- *
- *  Created on: 13.05.2026
- *      Author: skoda
+ * LunaPLC 0.1.1 - cLuna.cpp - Iteration 2
+ * Created: 2026-05-13
+ * Developed with AI-assisted software engineering tools.
+ * SPDX-FileCopyrightText: 2026 SkoBoTec UG
+ * SPDX-License-Identifier: Apache-2.0
  */
 
 #include <zephyr/kernel.h> 
@@ -13,6 +14,10 @@
 #include <zephyr/toolchain.h>
 #include <zephyr/sys/__assert.h>
 
+#if defined(CONFIG_MCUBOOT_IMG_MANAGER)
+#include <zephyr/dfu/mcuboot.h>
+#endif
+
 //#include "core/cTimer1kHz.hpp"
 #include "cLuna.hpp" 
 //#include "luna_os/core/USBService.hpp"
@@ -20,8 +25,8 @@
 #include <zephyr/logging/log.h>
 LOG_MODULE_REGISTER(LunaPLC, LOG_LEVEL_DBG); 
 
-extern void	LunaRTOS_board_setup();
-extern void LunaRTOS_board_system_loop(uint32_t ms);
+//extern void LunaPCL_board_setup();
+//extern void LunaPCL_board_system_loop(uint32_t ms);
 
 namespace nsLunaPLC
 {
@@ -66,6 +71,16 @@ void nsLunaPLC::cLuna::setup()
 	LOG_INF("Starte Boardsetup");
 	this->board_setup();
 
+	/* No global topology mutation is permitted once SPS runtime begins. */
+	this->sealSetupInfrastructure();
+
+}
+
+
+void nsLunaPLC::cLuna::sealSetupInfrastructure() noexcept
+{
+	this->device_registry_.seal();
+	(void)this->luna_namespace_.seal();
 }
 
 /*
@@ -365,5 +380,3 @@ bool nsLunaPLC::cLuna::confirmRunningFirmwareImage()
 #endif
 	return true;
 }
-
-

@@ -1,701 +1,213 @@
-# DeSAB Network Topology and Routing Architecture
+# DeSAB Network Topology
 
-Status: design reference  
-Scope: logical topology, destination-based routing, transport separation, discovery, commissioning, placement protection, master topology and degraded operation.
+Status: canonical topology guideline
+Scope: domains, participant identity, direct routes, domain isolation and
+explicitly deferred topology features.
 
-For packet structure, protocol/version handling, CRC, payload rules and the security roadmap, see:
-
-`packet-and-protocols.md`
-
-For the high-level Luna architecture and agent guidance, see:
-
-`../../AGENTS.md`
+Class ownership and packet resources are defined in
+[Stack and Network Architecture](stack-architecture.md). Wire format is defined
+in [Packet Structure](packet-structure.md).
 
 ---
 
-## 1. Core topology model
+## 1. Domains
 
-DeSAB connects intelligent Luna nodes.
+DeSAB is divided into independent network domains. One `cLunaNet` instance
+represents exactly one domain and owns its domain-local runtime state.
 
-The network is deliberately split into two responsibilities:
+A domain is identified locally by:
 
-```text
-DeSAB routing
-    |
-    | chooses a local route toward the final DeSAB destination
-    v
-Transport
-    |
-    | performs any transport-native addressing or delivery
-    v
-physical/native communication system
-```
+- its concrete `cLunaNet` instance;
+- its copied symbolic name, for example `hauptnetz`.
 
-The raw DeSAB packet always carries the **final logical DeSAB destination**.
-
-Intermediate DeSAB nodes are not encoded into the packet as a source route.
-
-Each router independently decides how to forward the packet from its own local point of view.
+There is no numeric network ID. `tLunaNetID` identifies a participant inside a
+domain, not the domain itself. The same numerical participant ID may therefore
+exist independently in two domains.
 
 ---
 
-## 2. Destination-based forwarding
+## 2. Strict domain isolation
 
-A normal DeSAB router does not need to know the complete path to a destination.
-
-Its routing knowledge is conceptually:
+A route never crosses from one `cLunaNet` into another implicitly.
 
 ```text
-destination -> best local route / transport
+Domain A                         Domain B
+participant 0x17                participant 0x17
+      |                               |
+      +-- unrelated identities ------+
 ```
 
-Example:
+If a controller participates in several domains, each participation has its
+own network instance, peer registry, routes, services and packet resources.
 
-```text
-Destination D -> UART4
-Destination E -> Ethernet0
-Destination F -> CAN1
-```
-
-If A sends a packet to D through B and C:
-
-```text
-A -> B -> C -> D
-```
-
-the packet remains logically:
-
-```text
-source      = A
-destination = D
-```
-
-A only needs to know which of its own routes should be used for D.
-
-B receives the packet, reads destination D, and independently selects its own route.
-
-C does the same.
-
-No router must know the full sequence `A -> B -> C -> D`.
+Cross-domain application behaviour must terminate one transaction at a local
+service and intentionally create another transaction in the other domain. A
+`cLunaNet` or transport must never create a transparent bridge merely because both
+domains exist on the same MCU.
 
 ---
 
-## 3. No generic DeSAB next-hop identity
+## 3. Current direct static topology
 
-The generic DeSAB routing model does **not** require a logical DeSAB next-hop address to be stored in the routing table or inserted into the packet.
-
-For simple point-to-point links this would add information that is not needed.
-
-For addressed networks, native endpoint selection belongs to the transport layer.
-
-The generic router therefore operates on:
+The first productive topology consists of statically configured, direct links.
 
 ```text
-final DeSAB destination
-        +
-selected local route / transport
+Server <----------------> Client
+       configured link
 ```
 
-Transport implementations may internally maintain their own next-hop or endpoint information if their native communication model requires it.
+Every participant has:
 
-That transport-local information is not part of generic DeSAB routing.
+- a firmware/project-defined local NetID;
+- statically registered expected peers;
+- explicitly configured transport devices;
+- explicit direct routes for required destinations.
+
+The route representation is sufficient as:
+
+```text
+destination NetID -> local transport device
+```
+
+`cLunaNet` must not infer a default route from the existence of only
+one device. A later third participant likewise requires its own explicit route.
 
 ---
 
-## 4. Transport-local endpoint resolution
+## 4. Peer identity, address and route
 
-Some transports need no additional addressing.
-
-Example:
+These concepts are distinct:
 
 ```text
-DeSAB destination D -> UART4
+PeerRecord
+    = who is the participant?
+
+tLunaNetID
+    = its numerical address inside this domain
+
+Route
+    = through which configured transport is it reached?
 ```
 
-If UART4 has exactly one peer, the selected interface already determines how the packet is physically delivered.
+The symbolic peer identity and physical device attachment are expected to be
+stable for normal SPS runtime. A future commissioning/replacement mechanism may
+change a peer's numeric address, but it must update peer and route state
+atomically and is not part of the current implementation.
 
-Other transports may need additional state.
-
-Example:
-
-```text
-DeSAB router:
-    D -> Ethernet0
-
-Ethernet0:
-    D -> native endpoint information
-```
-
-The Ethernet transport may internally resolve D through:
-
-- a cached IP address
-- a hostname/domain
-- a transport-local service name
-- a connection/session
-- another native endpoint representation
-
-The exact mechanism is transport-specific.
-
-The same principle applies to other addressed transports.
-
-Examples:
-
-```text
-D -> fieldbus station
-D -> Modbus unit
-D -> CAN destination
-D -> another native bus endpoint
-```
-
-The transport owns this information because only the transport understands its native address space.
-
-If a transport is not present, its endpoint table or resolver does not need to exist.
+An AddressToken references PeerRecord plus port. It does not cache a route, so
+a future controlled address update need not invalidate every token.
 
 ---
 
-## 5. Name resolution inside a transport
+## 5. Physical attachment
 
-A transport may use a name-based resolution mechanism instead of permanently binding DeSAB destinations to native numeric addresses.
+A DeSAB transport device represents one concrete local attachment such as
+physical UART7. Its hardware identity is not cosmetically renumbered.
 
-For Ethernet, a DNS-like service may map a stable logical service/device name to a current network endpoint.
+Normal runtime does not move a peer between arbitrary devices. A different
+physical attachment is a topology/configuration change and therefore requires
+setup/recommissioning semantics, not ordinary route aging.
 
-Conceptually:
-
-```text
-DeSAB destination
-        |
-        v
-transport-local logical name
-        |
-        v
-name resolution
-        |
-        v
-cached IP/native endpoint
-```
-
-This is optional transport behavior.
-
-Static or previously resolved addresses may be cached according to their validity rules.
-
-Transport-level name resolution must not become part of the hard real-time application path.
+Transport-native endpoint information remains inside the transport. The raw
+DeSAB packet carries only final logical source/destination endpoints for its
+current domain.
 
 ---
 
-## 6. Field network and controller backbone
+## 6. Receive admission
 
-Luna distinguishes between **local field topology** and **controller/backbone topology**.
+The current network accepts only direct unicast for its local NetID.
 
-### 6.1 Local field topology
+An incoming packet is processed only when:
 
-Sensors and actuators should normally be connected through direct or tightly controlled local interfaces.
+- packet integrity is valid;
+- its destination is the local NetID;
+- its source NetID has a registered PeerRecord;
+- its destination port has a valid service binding or yields a defined NACK.
 
-Typical examples:
+Packets for another destination are discarded; they are not forwarded.
+Unknown sources are silently discarded and do not create peers, tokens or
+routes at runtime.
 
-- point-to-point UART
-- RS-485
-- CAN
-- GPIO
-- analog interfaces
-- similarly direct embedded buses
-
-These connections are physically meaningful and may be used for commissioning and placement validation.
-
-### 6.2 Controller backbone
-
-Ethernet is primarily used as a bridge between intelligent Luna PLC nodes.
-
-Typical architecture:
-
-```text
-local devices
-     |
-   PLC A
-     |
-  Ethernet
-     |
-   PLC B
-     |
-local devices
-```
-
-Ethernet is not intended to make arbitrary high-bandwidth devices part of DeSAB.
-
-High-performance systems may use Luna as a subordinate sensor/actuator PLC subsystem.
+Broadcast markers remain reserved in the packet format but broadcast is not
+processed in the first version.
 
 ---
 
-## 7. Third-party devices
+## 7. Local autonomy
 
-DeSAB is the native communication protocol **between Luna nodes**.
+DeSAB is coordination communication, not a hard-real-time dependency.
+Time-critical control remains on the Luna node that owns the relevant hardware.
 
-A third-party device using Modbus, CANopen, a vendor protocol or another native interface is not automatically a DeSAB node.
-
-The Luna controller that owns the physical interface performs the translation.
-
-Example:
-
-```text
-remote Luna application
-        |
-      DeSAB
-        |
-local Luna controller
-        |
-abstract device API
-        |
-native protocol
-        |
-third-party device
-```
-
-The remote application communicates with the Luna controller, not directly with the native third-party bus.
-
-This keeps bus types, register layouts and electrical details local to the hardware-owning node.
+Loss of a peer or network may set network/peer health state and raise Luna
+errors, but the runtime does not invent machine-specific safety policy. The
+application/project defines which local operation may continue and which
+coordinated functions must stop.
 
 ---
 
-## 8. Local autonomy
+## 8. Project-wide identity data
 
-DeSAB is explicitly not a hard real-time communication system.
+Concrete participant IDs and future global SPS node/label identifiers belong
+to one project-wide data source shared by all MCUs of the same SPS project.
 
-Time-critical behavior must remain local to the node that owns the relevant hardware.
-
-Example:
-
-```text
-Master:
-    "fill to 50.4 kg"
-
-Local weighing PLC:
-    open gate
-    measure locally
-    detect threshold locally
-    close gate locally
-    report completion through DeSAB
+```cpp
+class cLunaProjectData
+{
+public:
+    static constexpr tLunaNetID E31B_ID{...};
+    static constexpr tLunaNetID IMX8M_M4_ID{...};
+};
 ```
 
-The filling decision must not depend on a DeSAB round trip.
-
-Nodes may publish state periodically and send prompt event/trigger messages when significant thresholds or states change.
-
-Such triggers are low-latency notifications, not hard real-time guarantees.
+The project-data file is not a manager and contains no runtime network state.
+A temporary shared include directory is acceptable until generated SPS project
+data replaces the handwritten representation.
 
 ---
 
-## 9. Route discovery
+## 9. Future topology work
 
-Local route tables may be incomplete.
+The following architecture is deliberately not implemented by the static first
+profile.
 
-A router may discover routes dynamically using system mechanisms such as:
+> **TODO(LunaPLC):** Define master admission and commissioning before a configured
+master may assign identities or authorize placement. Current firmware uses
+shared static project data and has no dynamic master protocol.
 
-```text
-WHO_HAS(destination)
-```
+> **TODO(LunaPLC):** Define bounded WHO_HAS/I_HAVE discovery and route repair before
+routes may be learned or changed during RUN. Current routes are complete,
+direct and setup-locked.
 
-If a node does not know how to reach D, or its stored route has become invalid, it may perform discovery.
+> **TODO(LunaPLC):** Define dynamic address assignment and atomic peer/route update
+before a participant address may change at runtime. Current NetIDs remain fixed
+for the whole RUN phase.
 
-A successful discovery updates local forwarding knowledge:
+> **TODO(LunaPLC):** Define forwarding, hop-limit handling, route metrics, aging and
+loop prevention before multi-hop or redundant topology is admitted. Current
+networks never forward packets for another destination.
 
-```text
-D -> selected local route / transport
-```
+> **TODO(LunaPLC):** Define broadcast admission, bounded fan-out and duplicate
+suppression before broadcast is processed. Current networks accept unicast
+only.
 
-On an addressed transport, the same discovery process may also allow that transport to learn or refresh its own native endpoint state.
-
-These are separate results:
-
-```text
-DeSAB router learns:
-    D -> Ethernet0
-
-Ethernet0 learns:
-    D -> native endpoint X
-```
-
----
-
-## 10. The master topology
-
-The configured master maintains the authoritative technical topology of the complete Luna plant.
-
-This is different from the local operational routing tables held by ordinary nodes.
-
-Conceptually:
-
-```text
-Local route table
-    = how this node currently forwards packets
-
-Master topology
-    = authoritative technical structure of the configured plant
-```
-
-The master knows the complete technical tree and valid paths for known plant devices.
-
-This topology is also used for:
-
-- commissioning
-- role binding
-- placement validation
-- routing assistance
-- device replacement
-- plant-name resolution
-- security and audit
+Runtime authentication, replay protection and security negotiation are
+protocol concerns and their canonical TODO is maintained in
+[Protocol Behaviour](protocols.md).
 
 ---
 
-## 11. Route to the master
-
-Every admitted Luna node must maintain a valid route to the configured master.
-
-This route is a network invariant for normal operation.
-
-A node may have incomplete knowledge of other destinations, but it must still know how to contact the master.
-
-Therefore failure of local discovery does not automatically make a known plant device permanently unreachable.
-
----
-
-## 12. Routing assistance
-
-If a node cannot determine a usable route to a known destination, it may request help from the master.
-
-Conceptually:
-
-```text
-local route exists
-    -> forward normally
-
-route unknown/invalid
-    -> WHO_HAS / local discovery
-
-still unresolved
-    -> request routing assistance from master
-```
-
-The exact protocol is defined separately.
-
-The master may provide route information or otherwise assist delivery using its authoritative topology.
-
-This makes dynamic discovery an optimization and recovery mechanism rather than the sole source of network truth.
-
----
-
-## 13. Automatic commissioning
-
-The application describes not only control logic but also the expected functional and technical plant structure.
-
-Luna uses that information during first commissioning to minimize manual device assignment.
-
-Example:
-
-```text
-Application expects:
-    one 100 kg feed scale
-
-Discovery finds:
-    one compatible 100 kg scale
-```
-
-The assignment is unambiguous and should be automatic.
-
-If several identical devices exist, topology provides additional context.
-
-Example:
-
-```text
-SubPLC5
- ├─ FeedScale
- └─ FeedGate
-```
-
-A compatible scale physically discovered on SubPLC5 is the natural candidate for `FeedScale`.
-
-The operator should only be asked when the assignment cannot be derived safely.
-
----
-
-## 14. Expected and discovered topology
-
-Commissioning compares two models:
-
-```text
-EXPECTED TOPOLOGY
-from the application
-        |
-        | matching
-        v
-DISCOVERED TOPOLOGY
-from real hardware
-```
-
-Matching may use:
-
-- expected device type
-- capabilities
-- owning PLC/controller
-- local bus/interface
-- functional relationship to nearby devices
-- previously established configuration
-
-During initial commissioning, a compatible unknown device found at an expected unused position may be accepted automatically.
-
-Example:
-
-```text
-Application:
-    SPS3 / Bus7 -> TemperatureSensor
-
-Discovered:
-    SPS3 / Bus7 -> compatible unknown UUID
-```
-
-If there is no ambiguity, Luna may bind this device to the expected role without asking the operator.
-
----
-
-## 15. Device identities
-
-Luna separates:
-
-```text
-hardware identity
-    UUID of concrete hardware
-
-plant identity
-    human-readable role/name
-
-network identity
-    current DeSAB address
-
-transport identity
-    IP/native bus endpoint
-```
-
-The UUID is a hard identity used primarily for security, admission and audit.
-
-The plant role describes the function in the machine and is intentionally transferable to replacement hardware.
-
-Example:
-
-```text
-Feed_Scale_1
-```
-
-may remain the same even when the physical sensor is replaced and receives a new UUID and DeSAB address.
-
----
-
-## 16. Placement protection
-
-After commissioning, physical attachment may become part of the security/configuration model for local field devices.
-
-Example:
-
-```text
-Sensor_17
-expected: SPS3 / Bus3
-found:    SPS3 / Bus7
-```
-
-A known device appearing on a different local route is not automatically accepted as valid.
-
-Possible causes include:
-
-- two sensors were physically exchanged
-- wiring was changed intentionally
-- a technician connected the device incorrectly
-
-The local controller reports the mismatch to the master.
-
-The operator may then explicitly confirm the new physical arrangement or correct the wiring.
-
-Important distinction:
-
-```text
-Discovery:
-    where is the device reachable?
-
-Security/configuration:
-    is that placement allowed?
-```
-
----
-
-## 17. Placement protection boundary
-
-Placement protection is meaningful where route identity corresponds to a controlled physical connection.
-
-Examples:
-
-```text
-UART3
-RS-485 branch
-local CAN branch
-physical I/O connector
-```
-
-It is normally not inferred from a shared Ethernet backbone.
-
-On Ethernet, physical placement is primarily a concern of the higher-level network architecture unless the infrastructure provides a reliable attachment identity.
-
-Therefore a legitimate change in backbone routing must not automatically be treated as a sensor misplacement.
-
----
-
-## 18. Master role
-
-Master is a configured runtime role, not a dedicated hardware class.
-
-Any suitably equipped Luna controller may be configured as master.
-
-Examples may include:
-
-- a controller designed primarily as a master
-- a normal N946-based I/O controller with sufficient storage and operator connectivity
-- another capable Luna controller
-
-The master role is loaded from the application configuration.
-
-It does not migrate dynamically during normal operation.
-
-A master must have sufficient resources for the configured plant, including where required:
-
-- storage for the machine-readable application
-- program distribution/delegation
-- persistent logging
-- operator interface
-- authoritative topology
-- naming and admission services
-- routing assistance
-
----
-
-## 19. Master loss and DEGRADED operation
-
-Loss of communication with the configured master does not automatically require local shutdown.
-
-A node enters:
-
-```text
-DEGRADED
-```
-
-The application defines which functions remain safe and available.
-
-Examples:
-
-- maintain a local temperature loop
-- continue local safety functions
-- allow local HMI operation
-- allow a local operator to start a self-contained process
-
-Functions requiring global coordination may be blocked.
-
-The runtime must not invent application safety policy.
-
-When the master becomes reachable again, state may need to be resynchronized before normal coordinated operation resumes.
-
----
-
-## 20. Multi-hop and redundant routes
-
-DeSAB may use multi-hop and redundant topology.
-
-Example:
-
-```text
-        B
-       / \
-      A   D
-       \ /
-        C
-```
-
-A may have more than one usable local route toward D.
-
-The router may choose the best currently valid route according to its routing metric/policy.
-
-The router still does not need to know the complete remote topology.
-
-The exact metric algorithm, route aging and tie-breaking policy are separate implementation decisions.
-
----
-
-## 21. Loops
-
-Destination-based distributed routing can form temporary loops when routing knowledge is stale or inconsistent.
-
-The packet hop/metric field exists partly to bound such behavior.
-
-No packet may circulate indefinitely.
-
-Discovery protocols such as `WHO_HAS` must likewise be designed to avoid uncontrolled propagation and repeated loops.
-
-The exact loop-prevention algorithm is defined separately from this topology model.
-
----
-
-## 22. Broadcast
-
-Broadcast traffic may require forwarding through multiple local routes.
-
-The router controls DeSAB-level broadcast forwarding.
-
-Each transport only handles delivery through its own native medium.
-
-Broadcast behavior must remain bounded and account for:
-
-- duplicate suppression
-- loop prevention
-- lifetime
-- queue priority
-- transport limitations
-
-A broadcast must not depend on knowledge of the complete global path at each router.
-
----
-
-## 23. Architecture invariants
-
-Unless explicitly revised, the following are canonical:
-
-1. DeSAB packets carry the final logical destination.
-2. Intermediate DeSAB nodes are not encoded as a source route.
-3. A normal router stores `destination -> best local route/transport`.
-4. Generic DeSAB routing does not require a logical next-hop address.
-5. Transport-native endpoint state belongs to the transport.
-6. Point-to-point UART behavior must not define generic routing assumptions.
-7. Local routing tables may be incomplete.
-8. The configured master maintains the authoritative complete technical topology.
-9. Every admitted node maintains a valid route to the master.
-10. Local discovery optimizes or repairs routing; it is not the sole source of topology truth.
-11. Field-device placement may be security-relevant on direct/local links.
-12. Shared backbone routing changes are not automatically placement violations.
-13. DeSAB is not part of hard real-time control loops.
-14. Application-facing behavior remains independent from native transport details.
-
----
-
-## 24. Intentionally open decisions
-
-The following are not fixed by this document:
-
-- exact route-table structure
-- route metric calculation
-- route aging/timeouts
-- `WHO_HAS` packet encoding
-- duplicate discovery suppression
-- exact routing-assistance protocol
-- whether the master returns route data or relays a packet in specific cases
-- transport endpoint table structure
-- Ethernet name-resolution mechanism
-- cache validity rules
-- broadcast duplicate detection
-- exact resynchronization protocol after `DEGRADED`
-- persistent representation of the master topology
-
-Do not infer these details from the current UART implementation.
-
-Make any newly required architectural choice explicit before treating it as canonical.
+## 10. Topology invariants
+
+1. One `cLunaNet` represents one independent domain.
+2. A domain has a symbolic name but no numeric network ID.
+3. `tLunaNetID` identifies a participant only within one domain.
+4. Domains never route into one another implicitly.
+5. Current routes are explicit direct destination-to-device mappings.
+6. A sole transport device is never inferred as an implicit route.
+7. Peer identity, numeric address and physical route remain separate.
+8. Expected peer/device attachment is stable during normal RUN.
+9. Unknown sources create no runtime state.
+10. Broadcast, discovery, forwarding and dynamic addresses are not implemented.
+11. Transport-native addressing remains outside the DeSAB packet.
+12. Local hard-real-time control never depends on DeSAB delivery.

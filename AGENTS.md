@@ -44,7 +44,7 @@ zephyr/module.yml   Zephyr module metadata
 
 `zephyr/module.yml` belongs there; it is not board data.
 
-`docs/hardware/` = documentation.  
+`docs/hardware/` = documentation.
 `hardware/` = KiCad/PDF hardware design data.
 
 ## TERMINOLOGY
@@ -65,21 +65,25 @@ Do not introduce new `LunaRTOS` / `luna-rtos` naming. Existing occurrences are l
 - Application APIs describe physical/process meaning, not routing/bus/register details.
 - Third-party/native protocols terminate at the Luna node owning that interface.
 - Generic code must not depend on one board/transport unless responsibility requires it.
-- Runtime behavior must be bounded: prefer static storage, fixed buffers, bounded queues, pools, explicit ownership.
-- Avoid dynamic allocation in real-time paths.
-- Resource exhaustion is an expected state; handle it deterministically.
+- Runtime resource use must remain bounded and predictable.
+- Dynamic allocation is permitted during setup/initialization for objects whose storage is required for the remaining runtime.
+- Every such allocation must be checked for failure and setup must fail deterministically if the required memory cannot be obtained.
+- Once normal real-time operation has started, real-time paths must not perform dynamic allocation, deallocation, or resizing.
+- Prefer static storage, fixed buffers, bounded queues, pools, and explicit ownership where they are appropriate.
+- Resource exhaustion is an expected state and must be handled deterministically.
 - Offline/full operation must not require cloud, activation, license server, remote AI, or permanent Internet.
 - Master is a configured runtime role; do not add dynamic master migration without explicit architecture revision.
 - `DEGRADED` behavior is application policy; runtime provides mechanism, not machine-specific safety decisions.
 
 ## DeSAB WORK
 
-Before changing packet/routing/discovery/commissioning/security code, locate and read the current:
+Before changing packet/routing/discovery/commissioning/security or transport code, read the [DeSAB documentation index](docs/luna_os/DeSAB/README.md) and every document it identifies for the affected scope. The core documents are:
 
-```text
-packet-and-protocols.md
-network-topology.md
-```
+- [packet structure](docs/luna_os/DeSAB/packet-structure.md)
+- [protocol behaviour](docs/luna_os/DeSAB/protocols.md)
+- [network topology](docs/luna_os/DeSAB/network-topology.md)
+- [stack and network architecture](docs/luna_os/DeSAB/stack-architecture.md)
+- [UART transport](docs/luna_os/DeSAB/uart-transport.md), when UART transport is affected
 
 Do not rely on old paths in comments/history.
 
@@ -95,7 +99,14 @@ Critical DeSAB invariants:
 
 The design docs intentionally leave some decisions open. Do not make an unresolved detail canonical just because one implementation is convenient. If a task requires such a choice, make it explicit and update the relevant design document.
 
-For identity, commissioning, placement protection, routing assistance, master topology, and `DEGRADED` behavior: read the topology document; do not reproduce those rules from memory.
+For identity, commissioning, placement protection, routing assistance, master topology, and `DEGRADED` behavior: read the [topology document](docs/luna_os/DeSAB/network-topology.md); do not reproduce those rules from memory.
+
+Before changing the global namespace or device lifecycle, read the current:
+
+- [namespace architecture](docs/luna_os/namespace/namespace-architecture.md)
+- [Device Registry](docs/luna_os/devices/device-registry.md)
+- [device booking](docs/luna_os/devices/device-booking.md)
+- [application/hardware ownership boundary](docs/luna_os/application-hardware-architecture.md)
 
 ## CODE PLACEMENT
 

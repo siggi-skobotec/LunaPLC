@@ -16,7 +16,7 @@
 
 #include "luna_os/app/cINA351.hpp"
 #include "luna_os/core/cTaskManager.hpp"
-#include "luna_os/core/cUart.hpp"
+#include "luna_os/driver/zephyr/cUart.hpp"
 
 #include "luna_os/SPS/Device/Input/cADC.h"
 #include "luna_os/SPS/Device/Input/cI2C_TMP117.h"
@@ -39,7 +39,7 @@ LOG_MODULE_REGISTER(LunaRTOS_app, LOG_LEVEL_DBG);
 BUILD_ASSERT(DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, io_channels),  
          "zephyr,user node must define io-channels");
 
-using namespace nsLunaRTOS;
+using namespace nsLunaPLC;
 #define LUNA_ID "L260007_V40"
 #define FIRMWARE_VER 003
 
@@ -56,8 +56,8 @@ class cSPS: public cvCycleCallback
 	
 	nsSPS::cI2C_TMP117 		*tmp117 = nullptr;
 	
-	nsLunaRTOS::nsCommunicationBuffer::cUART  uart_debug;
-	nsLunaRTOS::nsCommunicationBuffer::cUART  uart_desab;
+	nsLunaPLC::nsCommunicationBuffer::cUART  uart_debug;
+	nsLunaPLC::nsCommunicationBuffer::cUART  uart_desab;
 	
 	const device* eeprom = DEVICE_DT_GET(DT_ALIAS(eeprom_0));
 
@@ -303,7 +303,7 @@ public:
 		 
 		 
 		 
-class cLunaApp : public nsLunaRTOS::cLuna
+class cLunaApp : public nsLunaPLC::cLuna
 {
 public: 
 	cSPS			sps;
@@ -312,15 +312,15 @@ public:
 	{
 		
 		this->sps.setup(this);
-		this->scheduleManager.createEntry(nsLunaRTOS::ecTaskQueue::processing, &this->sps, 50, 0);
+		this->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::processing, &this->sps, 50, 0);
 	}
 };
 
-cLunaApp LunaRTOS_App;
+cLunaApp LunaPLC_App;
 
 int main()
 {
-	LunaRTOS_App.start();
+	LunaPLC_App.start();
 	
 	__ASSERT(true, "main -> left SPS-Programm. Should never happen");
 	while (true)

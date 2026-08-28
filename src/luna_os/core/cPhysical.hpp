@@ -10,7 +10,7 @@
 
 #include "cPhysical_Unit.hpp"
 
-namespace nsLunaRTOS::nsPhysical
+namespace nsLunaPLC::nsPhysical
 {
 
 	class cPhysical

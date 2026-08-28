@@ -7,7 +7,7 @@
 
 #include "cPhysical.hpp"
 
-void nsLunaRTOS::nsPhysical::cPhysical::AssignMultiply(const cPhysical& a, const cPhysical& b) noexcept
+void nsLunaPLC::nsPhysical::cPhysical::AssignMultiply(const cPhysical& a, const cPhysical& b) noexcept
 {
     const int64_t rawMantissa = static_cast<int64_t>(a.m_mantissa) * static_cast<int64_t>(b.m_mantissa);
     const int32_t rawExponent = static_cast<int32_t>(a.m_exponent) + static_cast<int32_t>(b.m_exponent);
@@ -19,7 +19,7 @@ void nsLunaRTOS::nsPhysical::cPhysical::AssignMultiply(const cPhysical& a, const
 }
 
 
-void nsLunaRTOS::nsPhysical::cPhysical::AssignDivide(const cPhysical& a, const cPhysical& b) noexcept
+void nsLunaPLC::nsPhysical::cPhysical::AssignDivide(const cPhysical& a, const cPhysical& b) noexcept
 {
     if (b.m_mantissa == 0)
     {
@@ -49,7 +49,7 @@ void nsLunaRTOS::nsPhysical::cPhysical::AssignDivide(const cPhysical& a, const c
 }
 
 
-void nsLunaRTOS::nsPhysical::cPhysical::AssignAddSub(const cPhysical& a, const cPhysical& b, bool negateB) noexcept
+void nsLunaPLC::nsPhysical::cPhysical::AssignAddSub(const cPhysical& a, const cPhysical& b, bool negateB) noexcept
 {
     // Auf den FEINEREN (numerisch kleineren) der beiden Exponenten
     // ausrichten - dabei geht keine signifikante Stelle verloren,
@@ -71,7 +71,7 @@ void nsLunaRTOS::nsPhysical::cPhysical::AssignAddSub(const cPhysical& a, const c
 }
 
 
-uint64_t nsLunaRTOS::nsPhysical::cPhysical::CombinedRelativeErrorPpm(const cPhysical& a, const cPhysical& b) noexcept
+uint64_t nsLunaPLC::nsPhysical::cPhysical::CombinedRelativeErrorPpm(const cPhysical& a, const cPhysical& b) noexcept
 {
     const uint64_t relA = RelativeErrorPpm(a.m_mantissa, a.m_error);
     const uint64_t relB = RelativeErrorPpm(b.m_mantissa, b.m_error);
@@ -79,7 +79,7 @@ uint64_t nsLunaRTOS::nsPhysical::cPhysical::CombinedRelativeErrorPpm(const cPhys
 }
 
 
-uint64_t nsLunaRTOS::nsPhysical::cPhysical::RelativeErrorPpm(int32_t mantissa, uint8_t error) noexcept
+uint64_t nsLunaPLC::nsPhysical::cPhysical::RelativeErrorPpm(int32_t mantissa, uint8_t error) noexcept
 {
     if (mantissa == 0)
         return kMaxRelativeErrorPpm; // relativer Fehler undefiniert -> Garbage-Marker
@@ -91,7 +91,7 @@ uint64_t nsLunaRTOS::nsPhysical::cPhysical::RelativeErrorPpm(int32_t mantissa, u
 }
 
 
-uint64_t nsLunaRTOS::nsPhysical::cPhysical::AbsoluteErrorFromRelativePpm(int64_t rawMantissa, uint64_t ppm) noexcept
+uint64_t nsLunaPLC::nsPhysical::cPhysical::AbsoluteErrorFromRelativePpm(int64_t rawMantissa, uint64_t ppm) noexcept
 {
     const uint64_t absMantissa = (rawMantissa < 0)
         ? static_cast<uint64_t>(-rawMantissa)
@@ -100,7 +100,7 @@ uint64_t nsLunaRTOS::nsPhysical::cPhysical::AbsoluteErrorFromRelativePpm(int64_t
 }
 
 
-int64_t nsLunaRTOS::nsPhysical::cPhysical::ScaleUpTo(int64_t value, int32_t fromExp, int32_t toExp) noexcept
+int64_t nsLunaPLC::nsPhysical::cPhysical::ScaleUpTo(int64_t value, int32_t fromExp, int32_t toExp) noexcept
 {
     int32_t steps = fromExp - toExp;
     while (steps-- > 0) value *= 10;
@@ -108,7 +108,7 @@ int64_t nsLunaRTOS::nsPhysical::cPhysical::ScaleUpTo(int64_t value, int32_t from
 }
 
 
-int64_t nsLunaRTOS::nsPhysical::cPhysical::RoundedDivBy10(int64_t value) noexcept
+int64_t nsLunaPLC::nsPhysical::cPhysical::RoundedDivBy10(int64_t value) noexcept
 {
     const bool neg = value < 0;
     uint64_t v = neg ? static_cast<uint64_t>(-value) : static_cast<uint64_t>(value);
@@ -117,7 +117,7 @@ int64_t nsLunaRTOS::nsPhysical::cPhysical::RoundedDivBy10(int64_t value) noexcep
 }
 
 
-int64_t nsLunaRTOS::nsPhysical::cPhysical::RoundedDiv(int64_t numerator, int64_t denominator) noexcept
+int64_t nsLunaPLC::nsPhysical::cPhysical::RoundedDiv(int64_t numerator, int64_t denominator) noexcept
 {
     const bool negResult = (numerator < 0) != (denominator < 0);
     uint64_t n = numerator   < 0 ? static_cast<uint64_t>(-numerator)   : static_cast<uint64_t>(numerator);
@@ -127,7 +127,7 @@ int64_t nsLunaRTOS::nsPhysical::cPhysical::RoundedDiv(int64_t numerator, int64_t
 }
 
 
-uint64_t nsLunaRTOS::nsPhysical::cPhysical::IntegerSqrt(uint64_t x) noexcept
+uint64_t nsLunaPLC::nsPhysical::cPhysical::IntegerSqrt(uint64_t x) noexcept
 {
     uint64_t res = 0;
     uint64_t bit = 1ULL << 62; // höchste Potenz von 4 <= max uint64
@@ -149,7 +149,7 @@ uint64_t nsLunaRTOS::nsPhysical::cPhysical::IntegerSqrt(uint64_t x) noexcept
 }
 
 
-void nsLunaRTOS::nsPhysical::cPhysical::AssignNormalized(int64_t rawMantissa, uint64_t rawError, int32_t rawExponent) noexcept
+void nsLunaPLC::nsPhysical::cPhysical::AssignNormalized(int64_t rawMantissa, uint64_t rawError, int32_t rawExponent) noexcept
 {
     while (rawMantissa > kMantissaMax || rawMantissa < kMantissaMin)
     {

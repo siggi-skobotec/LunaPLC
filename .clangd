@@ -1,5 +1,5 @@
 CompileFlags:
-  CompilationDatabase: ../build
+  CompilationDatabase: Debug
   Remove:
     - -fno-reorder-functions
     - -fno-printf-return-value

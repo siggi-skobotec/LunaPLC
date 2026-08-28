@@ -14,7 +14,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <cstdint>
 
-namespace nsLunaRTOS
+namespace nsLunaPLC
 {
     class cThermo
     {

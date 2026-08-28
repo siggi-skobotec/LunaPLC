@@ -16,7 +16,7 @@
 
 #include "luna_os/app/cINA351.hpp"
 #include "luna_os/core/cTaskManager.hpp"
-#include "luna_os/core/cUart.hpp"
+#include "luna_os/driver/zephyr/cUart.hpp"
 
 #include "luna_os/SPS/Device/Input/cADC.h"
 #include "luna_os/SPS/Device/Input/cI2C_TMP117.h"
@@ -90,7 +90,7 @@ struct M4AssertInfo
 	volatile M4AssertInfo m4_assert_info __noinit;
 
 
-using namespace nsLunaRTOS;
+using namespace nsLunaPLC;
 #define LUNA_ID "L260009_V10"
 #define FIRMWARE_VER 001
 
@@ -102,8 +102,8 @@ class cSPS: public cvCycleCallback
 
 	uint32_t cycels;
 	
-	nsLunaRTOS::nsCommunicationBuffer::cUART  uart_debug;
-	nsLunaRTOS::nsCommunicationBuffer::cUART  uart_desab;
+	nsLunaPLC::nsCommunicationBuffer::cUART  uart_debug;
+	nsLunaPLC::nsCommunicationBuffer::cUART  uart_desab;
 
 	static const uint16_t uart_buffer_size_debug_rx = 64;
 	static const uint16_t uart_buffer_size_debug_tx = 1024;
@@ -181,7 +181,7 @@ public:
 	}//void
 };//class		 
 		 
-class cLunaApp : public nsLunaRTOS::cLuna
+class cLunaApp : public nsLunaPLC::cLuna
 {
 public: 
 	cSPS			sps;
@@ -189,7 +189,7 @@ public:
 	void board_setup() override
 	{
 		this->sps.setup(this);
-		this->scheduleManager.createEntry(nsLunaRTOS::ecTaskQueue::processing, &this->sps, 50, 0);
+		this->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::processing, &this->sps, 50, 0);
 	}
 };
 

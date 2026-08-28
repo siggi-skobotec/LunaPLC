@@ -10,7 +10,7 @@
 
 #include <cstdint>
 
-namespace nsLunaRTOS::nsPhysical
+namespace nsLunaPLC::nsPhysical
 {
 	enum class eUnit : uint16_t
 	{

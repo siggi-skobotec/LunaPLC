@@ -10,7 +10,7 @@
             <core id="C0_M33F" name="C0" typ="M33F" desc="main core">
 				<architecture>Cortex-M33</architecture>            
                 <fpu>true</fpu>
-                <software type="firmware" build-management="luna">Ubuntu LTS</software>
+                <software type="firmware" build-management="luna">LunaPLC</software>
             </core>
         </processor>
     </board>

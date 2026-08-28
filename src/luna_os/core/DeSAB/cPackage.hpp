@@ -94,7 +94,6 @@ inline constexpr uint16_t defPAYLOAD_CAPACITY = 64U;
  *
  * Protocol identifiers are deliberately assigned sequentially.
  *
- * The byte is NOT divided into protocol-family and version bit fields.
  * Whenever a new protocol interpretation is introduced, a new identifier is
  * assigned.
  *

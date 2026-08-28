@@ -13,12 +13,12 @@
             <core id="C0_M33F" name="C0" desc="PLC Manager" zephyr-cluster="cpu0">
                 <architecture>Cortex-M33</architecture>
                 <fpu>true</fpu>
-                <software type="firmware" build-management="luna">LunaRTOS</software>
+                <software type="firmware" build-management="luna">LunaPLC</software>
             </core>
             <core id="C1_M33" name="C1" desc="Webserver" zephyr-cluster="cpu1">
                 <architecture>Cortex-M33</architecture>
                 <fpu>false</fpu>
-                <software type="firmware" build-management="luna">LunaRTOS</software>
+                <software type="firmware" build-management="luna">LunaPLC</software>
             </core>
         </processor>
         <processor id="MCXE31B_0" vendor="NXP" family="MCX" model="E31B" mpn="MCXE31BMPB" package="HDQFP-172" role="Sensor Busmaster" desc="Sensor Busmaster" zephyr-soc="mcxe31b">
@@ -32,7 +32,7 @@
             <core id="C0_M7F" name="C0" desc="main core">
                 <architecture>Cortex-M7</architecture>
                 <fpu>true</fpu>
-                <software type="firmware" build-management="luna">LunaRTOS</software>
+                <software type="firmware" build-management="luna">LunaPLC</software>
             </core>
         </processor>
         <module id="server-module_a" vendor="Toradex" model="Verdin i.MX 8M Mini" role="server">
@@ -51,7 +51,7 @@
                 <core id="C4_M4F" desc="MCU/CPU bridge" zephyr-cluster="m4">
                     <architecture>Cortex-M7</architecture>
                     <fpu>true</fpu>
-                    <software type="firmware" build-management="luna">Ubuntu LTS</software>
+                    <software type="firmware" build-management="luna">LunaPLC</software>
                 </core>
             </processor>
         </module>
