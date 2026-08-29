@@ -149,6 +149,24 @@ application callbacks.
 These labels describe Luna software severity. They do not claim certified
 functional-safety behaviour or define the physically safe machine state.
 
+### 4.6 Subsystem error-code namespaces
+
+Subsystems reserve coherent ranges in the Luna error-code namespace and retain
+the common low-nibble severity encoding. DeSAB requires distinct local codes
+for at least received NACK, exhausted ACK retry/timeout, control-TX exhaustion,
+oversize frame, UART line/frame error, UART RX overrun, transport RX overflow,
+profile incompatibility, hop-limit rejection, unknown/late ACK/NACK, unknown
+peer and ingress/route mismatch.
+
+These local codes are not DeSAB wire NACK reasons. In particular, a local
+`DESAB_PROTOCOL_PROFILE_UNSUPPORTED`-style ERROR reports incompatible static
+firmware/profile state and sends no ACK/NACK. Wire reasons and response rules
+are defined only in
+[DeSAB Packet Structure](DeSAB/packet-structure.md).
+
+The exact numeric bases follow the existing Luna namespace allocation scheme
+and may be assigned during implementation without changing protocol semantics.
+
 ---
 
 ## 5. The More Severe the Failure, the Less Code Should Run
@@ -180,6 +198,10 @@ Where supported, this may consist only of:
 4. halting, resetting, or allowing the watchdog to reset the MCU.
 
 No step in this fatal path shall be described as guaranteed.
+
+An IRQ may latch a preallocated fatal code/state, but must not format messages,
+allocate, wait for network traffic or traverse arbitrary callbacks. The trusted
+non-IRQ fail-safe path consumes the latch where execution integrity permits.
 
 ---
 

@@ -2,7 +2,7 @@
 
 cmake_minimum_required(VERSION 3.20.0)
 
-project(luna_desab_stack_host_tests LANGUAGES CXX)
+project(luna_desab_host_tests LANGUAGES CXX)
 
 enable_testing()
 
@@ -12,26 +12,25 @@ get_filename_component(
     ABSOLUTE
 )
 
-add_executable(luna_desab_stack_test
-    cDeSABStackTest.cpp
+add_executable(luna_desab_test
+    cLunaNetTest.cpp
     ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cPackage.cpp
-    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cvDeSABReceiveService.cpp
-    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cDeSABManager.cpp
-    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cDeSABPeerRecord.cpp
-    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cDeSABRouter.cpp
-    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cDeSABStack.cpp
+    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cLunaNet.cpp
+    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cDeSAB_UART_Device.cpp
+    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB/cLunaNetContainer.cpp
+    ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/cLunaNamespace/cLunaNamespace.cpp
 )
 
-target_compile_features(luna_desab_stack_test PRIVATE cxx_std_17)
+target_compile_features(luna_desab_test PRIVATE cxx_std_17)
 
-target_include_directories(luna_desab_stack_test PRIVATE
+target_include_directories(luna_desab_test PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/include
     ${LUNA_REPOSITORY_ROOT}/src
     ${LUNA_REPOSITORY_ROOT}/src/luna_os/core/DeSAB
 )
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(luna_desab_stack_test PRIVATE
+    target_compile_options(luna_desab_test PRIVATE
         -Wall
         -Wextra
         -Wpedantic
@@ -40,6 +39,6 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_test(
-    NAME luna_desab_stack_test
-    COMMAND luna_desab_stack_test
+    NAME luna_desab_test
+    COMMAND luna_desab_test
 )

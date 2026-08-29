@@ -159,7 +159,7 @@ The Registry retains ownership even if future aliases publish the same object
 under more than one leaf. An alias is another direct object reference, not an
 alias-to-alias chain and not another device instance.
 
-Logical networks are not device entries. The central DeSAB manager is
+Logical networks are not device entries. The central DeSAB network container is
 published at `/net` and resolves `/net/<name>` through subpath delegation as
 defined in
 [DeSAB Stack and Network Architecture](../DeSAB/stack-architecture.md).

@@ -145,6 +145,11 @@ needed throughout RUN. Once setup is complete:
 - higher-level users are destroyed/released before Registry objects during an
   orderly shutdown.
 
+Version 1 provides no general runtime unregister, hotplug or booking teardown
+contract. The orderly-shutdown rule primarily constrains host tests; normal
+embedded FATAL/shutdown leaves the system-lifetime object graph intact while
+RUN is no longer permitted.
+
 No setup-local callback context or buffer may become a runtime dependency.
 
 ---

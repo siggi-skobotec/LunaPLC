@@ -1,281 +1,244 @@
-/**
- * cUart.cpp
- *
- * @date    15.06.2023
- * @author  Siegurt Skoda
- */
+// SPDX-License-Identifier: Apache-2.0
 
-#include "luna_os/core/cBuffer.tpp"
 #include "cUart.hpp"
 
-
-#include <zephyr/kernel.h> 
+#include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
 
-
+#include <new>
 #include <cstdarg>
-#include <cstdint>
+#include <cstdio>
 
-#include <zephyr/device.h>
-#include <zephyr/sys/cbprintf.h>
-
-
-bool nsLunaPLC::nsCommunicationBuffer::cUART::setup(
-	 const struct device* _zephyre_uart_dev,
-	 uint8_t *rx_buffer,
-	 uint16_t size_rx_buffer,
-	 uint8_t *tx_buffer,
-	 uint16_t size_tx_buffer)
- {
-	this->zephyre_uart_dev = _zephyre_uart_dev;
-	
-	this->rx.setup(size_rx_buffer, rx_buffer);
-	this->tx.setup(size_tx_buffer, tx_buffer);
-	
-	if (!device_is_ready(this->zephyre_uart_dev))
-	{
-	    return false;
-	}
-
-	const int ret = uart_irq_callback_user_data_set(
-	    this->zephyre_uart_dev,
-	    &nsLunaPLC::nsCommunicationBuffer::cUART::irqCallback,
-	    this
-	);
-
-	if (ret != 0)
-	{
-	    return false;
-	}
-
-	uart_irq_tx_disable(this->zephyre_uart_dev);
-	uart_irq_rx_disable(this->zephyre_uart_dev);
-
-	// RX soll im Gegensatz zu TX dauerhaft aktiv sein, damit nichts verpasst wird.
-	uart_irq_rx_enable(this->zephyre_uart_dev);
-
-	return true;
-}
-	 
-
-
-void nsLunaPLC::nsCommunicationBuffer::cUART::kick()
+namespace nsLunaPLC::nsCommunicationBuffer
 {
-    if (!this->tx.isEmpty())
-	{
-        uart_irq_tx_enable(this->zephyre_uart_dev);
+cUART::cUART(const struct device* zephyr_device, uint16_t hardware_instance) noexcept
+    : device_(zephyr_device), hardware_instance_(hardware_instance)
+{
+}
+
+cUART::~cUART() noexcept
+{
+    if (device_ != nullptr && booked_.load(std::memory_order_relaxed))
+    {
+        uart_irq_rx_disable(device_);
+        uart_irq_tx_disable(device_);
+    }
+    delete[] tx_storage_;
+    delete[] rx_storage_;
+}
+
+ecUARTResult cUART::book(
+    const sUARTBooking& booking,
+    vUARTFatalLatch* fatal_latch) noexcept
+{
+    if (booked_.load(std::memory_order_acquire)) { return ecUARTResult::already_booked; }
+    if (device_ == nullptr || booking.baud_rate == 0U ||
+        booking.rx_ring_size < 2U || booking.tx_ring_size < 2U)
+    { return ecUARTResult::invalid_argument; }
+    if (!device_is_ready(device_)) { return ecUARTResult::not_ready; }
+
+    uint8_t* const rx_storage = new (std::nothrow) uint8_t[booking.rx_ring_size];
+    uint8_t* const tx_storage = new (std::nothrow) uint8_t[booking.tx_ring_size];
+    if (rx_storage == nullptr || tx_storage == nullptr)
+    {
+        delete[] tx_storage;
+        delete[] rx_storage;
+        return ecUARTResult::allocation_failed;
+    }
+    const struct uart_config configuration = {
+        .baudrate = booking.baud_rate,
+        .parity = UART_CFG_PARITY_NONE,
+        .stop_bits = UART_CFG_STOP_BITS_1,
+        .data_bits = UART_CFG_DATA_BITS_8,
+        .flow_ctrl = UART_CFG_FLOW_CTRL_NONE,
+    };
+    if (uart_configure(device_, &configuration) != 0 ||
+        uart_irq_callback_user_data_set(device_, &cUART::irqCallback, this) != 0)
+    {
+        delete[] tx_storage;
+        delete[] rx_storage;
+        return ecUARTResult::configuration_failed;
+    }
+    rx_storage_ = rx_storage;
+    tx_storage_ = tx_storage;
+    if (!rx_.setup(booking.rx_ring_size, rx_storage_) ||
+        !tx_.setup(booking.tx_ring_size, tx_storage_))
+    {
+        delete[] tx_storage_;
+        delete[] rx_storage_;
+        tx_storage_ = nullptr;
+        rx_storage_ = nullptr;
+        return ecUARTResult::invalid_argument;
+    }
+    fatal_latch_ = fatal_latch;
+    tx_active_.store(false, std::memory_order_relaxed);
+    booked_.store(true, std::memory_order_release);
+    uart_irq_tx_disable(device_);
+    uart_irq_rx_enable(device_);
+    return ecUARTResult::ok;
+}
+
+bool cUART::writeByte(uint8_t byte) noexcept
+{
+    if (!isBooked() || !tx_.push(byte)) { return false; }
+    return true;
+}
+
+ecUARTResult cUART::write(const uint8_t* data, std::size_t size) noexcept
+{
+    if ((data == nullptr && size != 0U) || !isBooked())
+    { return ecUARTResult::invalid_argument; }
+    if (txAvailable() < size) { return ecUARTResult::buffer_full; }
+    for (std::size_t index = 0U; index < size; ++index)
+    { if (!tx_.push(data[index])) { return ecUARTResult::buffer_full; } }
+    kickTx();
+    return ecUARTResult::ok;
+}
+
+ecUARTResult cUART::printf(
+    char* conversion_buffer,
+    std::size_t conversion_capacity,
+    const char* format,
+    ...) noexcept
+{
+    if (conversion_buffer == nullptr || conversion_capacity == 0U || format == nullptr)
+    { return ecUARTResult::invalid_argument; }
+    va_list arguments;
+    va_start(arguments, format);
+    const int length = std::vsnprintf(
+        conversion_buffer, conversion_capacity, format, arguments);
+    va_end(arguments);
+    if (length < 0 || static_cast<std::size_t>(length) >= conversion_capacity)
+    { return ecUARTResult::buffer_full; }
+    return write(reinterpret_cast<const uint8_t*>(conversion_buffer),
+                 static_cast<std::size_t>(length));
+}
+
+ecUARTResult cUART::writeHex(const void* object, std::size_t size) noexcept
+{
+    if (object == nullptr && size != 0U) { return ecUARTResult::invalid_argument; }
+    if (size > txAvailable() / 2U) { return ecUARTResult::buffer_full; }
+    static constexpr char hex[] = "0123456789ABCDEF";
+    const uint8_t* const raw = static_cast<const uint8_t*>(object);
+    for (std::size_t index = 0U; index < size; ++index)
+    {
+        if (!writeByte(static_cast<uint8_t>(hex[(raw[index] >> 4U) & 0x0FU])) ||
+            !writeByte(static_cast<uint8_t>(hex[raw[index] & 0x0FU])))
+        { return ecUARTResult::buffer_full; }
+    }
+    kickTx();
+    return ecUARTResult::ok;
+}
+
+void cUART::kickTx() noexcept
+{
+    if (!isBooked() || tx_.isEmpty()) { return; }
+    tx_active_.store(true, std::memory_order_release);
+    uart_irq_tx_enable(device_);
+}
+
+bool cUART::physicalTxComplete() noexcept
+{
+    if (!tx_active_.load(std::memory_order_acquire)) { return true; }
+    if (!tx_.isEmpty() || tx_pending_valid_.load(std::memory_order_acquire)) { return false; }
+    if (uart_irq_tx_complete(device_) == 0) { return false; }
+    tx_active_.store(false, std::memory_order_release);
+    uart_irq_tx_disable(device_);
+    return true;
+}
+
+sUARTDiagnostics cUART::diagnosticsSnapshot() const noexcept
+{
+    return {
+        tx_bytes_.load(std::memory_order_relaxed),
+        rx_bytes_.load(std::memory_order_relaxed),
+        hardware_errors_.load(std::memory_order_relaxed),
+        line_errors_.load(std::memory_order_relaxed),
+        rx_overruns_.load(std::memory_order_relaxed),
+    };
+}
+
+void cUART::irqCallback(const struct device*, void* context) noexcept
+{
+    cUART* const uart = static_cast<cUART*>(context);
+    if (uart != nullptr) { uart->onIrq(); }
+}
+
+void cUART::onIrq() noexcept
+{
+    const int errors = uart_err_check(device_);
+    if (errors > 0)
+    {
+        hardware_errors_.fetch_add(1U, std::memory_order_relaxed);
+        if ((errors & UART_ERROR_OVERRUN) != 0) { latchOverrun(); }
+        if ((errors & ~UART_ERROR_OVERRUN) != 0)
+        { line_errors_.fetch_add(1U, std::memory_order_relaxed); }
+    }
+    (void)uart_irq_update(device_);
+    while (uart_irq_is_pending(device_) != 0)
+    {
+        bool progressed = false;
+        if (uart_irq_rx_ready(device_) != 0) { handleRxIrq(); progressed = true; }
+        if (uart_irq_tx_ready(device_) != 0) { handleTxIrq(); progressed = true; }
+        if (!progressed) { break; }
     }
 }
 
-
-void nsLunaPLC::nsCommunicationBuffer::cUART::irqCallback(const struct device* dev, void* user_data)
+void cUART::handleRxIrq() noexcept
 {
-    nsLunaPLC::nsCommunicationBuffer::cUART* self = static_cast<nsLunaPLC::nsCommunicationBuffer::cUART*>(user_data);
-    self->onIrq();
+    uint8_t byte = 0U;
+    while (uart_irq_rx_ready(device_) != 0)
+    {
+        const int received = uart_fifo_read(device_, &byte, 1);
+        if (received <= 0) { break; }
+        rx_bytes_.fetch_add(static_cast<uint32_t>(received), std::memory_order_relaxed);
+        if (!rx_.push(byte)) { latchOverrun(); }
+    }
 }
 
-
-void nsLunaPLC::nsCommunicationBuffer::cUART::onIrq()
+void cUART::handleTxIrq() noexcept
 {
-	uart_irq_update(this->zephyre_uart_dev);
-	
-	while (uart_irq_is_pending(this->zephyre_uart_dev))
-	{
-		if (uart_irq_rx_ready(this->zephyre_uart_dev))
-		{
-			this->handleRxIrq();
-		}
-		else if (uart_irq_tx_ready(this->zephyre_uart_dev))
-		{
-			this->handleTxIrq();
-		}
-		else
-		{
-			break;
-		}
-	}//while
-}
-
-void nsLunaPLC::nsCommunicationBuffer::cUART::handleTxIrq()
-{
-	while ((uart_irq_tx_ready(this->zephyre_uart_dev) > 0) && (!this->tx.isEmpty()))
-	{
-		uint8_t c = this->tx.peek();
-		const int sent = uart_fifo_fill(this->zephyre_uart_dev, &c, 1);
-		
-		if (sent > 0)
+    while (uart_irq_tx_ready(device_) != 0)
+    {
+        if (!tx_pending_valid_.load(std::memory_order_relaxed))
         {
-            this->tx.pop();
+            if (!tx_.pop(tx_pending_byte_)) { break; }
+            tx_pending_valid_.store(true, std::memory_order_release);
         }
-		else
-        {
-            break;
-        }//if..else
-	}//while
-	if(this->tx.isEmpty())
-	{
-		uart_irq_tx_disable(this->zephyre_uart_dev);
-	}
-}// void hanleTxIrq()	
-
-
-void nsLunaPLC::nsCommunicationBuffer::cUART::handleRxIrq()
-{
-	uint8_t c;
-
-	while (uart_irq_rx_ready(this->zephyre_uart_dev) > 0)
-	{
-		const int received = uart_fifo_read(this->zephyre_uart_dev, &c, 1);
-
-		if (received > 0)
-		{
-			if (this->rx.get_free_size() > 0)
-			{
-				this->rx.push(c);
-			}
-			//else: RX-Puffer voll -> Byte wird verworfen (Overflow).
-			//      Optional: Fehler-/Overflow-Zaehler hier einbauen.
-		}
-		else
-		{
-			break;
-		}
-	}//while
-}// void handleRxIrq()
-
-
-bool nsLunaPLC::nsCommunicationBuffer::cUART::pop_char(char* ascii)
-{
-	if (this->rx.isEmpty())
-	{
-		return false;
-	}
-
-	if (ascii != nullptr)
-	{
-		*ascii = static_cast<char>(this->rx.peek());
-		this->rx.pop();
-	}
-
-	return true;
+        const int sent = uart_fifo_fill(device_, &tx_pending_byte_, 1);
+        if (sent <= 0) { break; }
+        tx_pending_valid_.store(false, std::memory_order_release);
+        tx_bytes_.fetch_add(static_cast<uint32_t>(sent), std::memory_order_relaxed);
+    }
+    if (tx_.isEmpty() && !tx_pending_valid_.load(std::memory_order_acquire) &&
+        uart_irq_tx_complete(device_) != 0)
+    {
+        tx_active_.store(false, std::memory_order_release);
+        uart_irq_tx_disable(device_);
+    }
 }
 
-uint16_t nsLunaPLC::nsCommunicationBuffer::cUART::rx_resived_bytes() const
+void cUART::latchOverrun() noexcept
 {
-	return this->rx.get_used_size();
+    rx_overruns_.fetch_add(1U, std::memory_order_relaxed);
+    if (fatal_latch_ != nullptr)
+    { fatal_latch_->latchUartRxOverrunFromIrq(hardware_instance_); }
 }
+} // namespace nsLunaPLC::nsCommunicationBuffer
 
-
-nsLunaPLC::nsCommunicationBuffer::ecPrintFError
-nsLunaPLC::nsCommunicationBuffer::cUART::printf(
-    char* buffer,
-    uint16_t buffer_size,
-    const char* text,
-    ...
-)
+namespace nsLunaPLC
 {
-	if ((this->zephyre_uart_dev == nullptr) ||
-	     (!device_is_ready(this->zephyre_uart_dev)))
-	 {
-	     return ecPrintFError::txDeviceNotReady;
-	 }
-
-	 if ((buffer == nullptr) || (buffer_size == 0u) || (text == nullptr))
-	 {
-	     return ecPrintFError::conBufferRunout;
-	 }
-
-	 va_list args;
-	 va_start(args, text);
-
-	 const int required_chars =  vsnprintf(
-	     buffer,
-	     static_cast<size_t>(buffer_size),
-	     text,
-	     args
-	 );
-
-	 va_end(args);
-
-	 if (required_chars < 0)
-	 {
-	     /*
-	      * Zephyr/cbprintf can theoretically report formatting errors.
-	      * Your enum currently has no dedicated format-error value, so this is
-	      * treated as conversion-buffer failure.
-	      */
-	     return ecPrintFError::conBufferRunout;
-	 }
-
-	 /*
-	  * required_chars is the number of characters that would have been written,
-	  * excluding the terminating '\0'.
-	  *
-	  * If required_chars >= buffer_size, the output was truncated.
-	  */
-	 if (static_cast<uint16_t>(required_chars) >= buffer_size)
-	 {
-	     return ecPrintFError::conBufferRunout;
-	 }
-
-	 const uint16_t output_size = static_cast<uint16_t>(required_chars);
-
-	 if (output_size == 0u)
-	 {
-	     return ecPrintFError::noErr;
-	 }
-
-	 if (this->tx.get_free_size() < output_size)
-	 {
-	     return ecPrintFError::txBufferRunout;
-	 }
-
-	 const uint8_t* data = reinterpret_cast<const uint8_t*>(buffer);
-
-	 for (uint16_t i = 0u; i < output_size; i++)
-	 {
-	     this->tx.push(data[i]);
-	 }
-
-	 this->kick();
-
-	 return ecPrintFError::noErr;	
-}
-
-
-nsLunaPLC::nsCommunicationBuffer::ecPrintFError
-nsLunaPLC::nsCommunicationBuffer::cUART::send_char(char buffer)
+namespace
 {
-	 if (this->tx.get_free_size() < 1)
-	 {
-	     return ecPrintFError::txBufferRunout;
-	 }
-
-     this->tx.push(buffer);
-
-	 this->kick();
-
-	 return ecPrintFError::noErr;	
+ecLunaNamespaceResult rejectUartSubpath(
+    void*, cLunaStringView, cLunaStringView,
+    sLunaNamespaceResolvedObject&) noexcept
+{ return ecLunaNamespaceResult::unsupported_subpath; }
 }
-
-nsLunaPLC::nsCommunicationBuffer::ecPrintFError
-nsLunaPLC::nsCommunicationBuffer::cUART::sendHex(const void* object, size_t length)
+const sLunaNamespaceObjectTypeInfo&
+sLunaNamespaceObjectTraits<nsCommunicationBuffer::cUART>::typeInfo() noexcept
 {
-	const auto* raw = static_cast<const uint8_t*>(object);
-	static const char hex[] = "0123456789ABCDEF";
-
-	if (this->tx.get_free_size() < (2u * length))   // Alles-oder-nichts
-	{
-	    return ecPrintFError::txBufferRunout;
-	}
-	
-	for (uint16_t i = 0; i < length; ++i)  
-	{
-		this->tx.push(hex[(raw[i] >> (1 * 4)) & 0xF]);
-	    this->tx.push(hex[ raw[i]             & 0xF]);
-	}//for
-	
-	this->kick();                                   // nur EINMAL am Ende
-	return ecPrintFError::noErr;	
+    static const sLunaNamespaceObjectTypeInfo info{"cUART", &rejectUartSubpath};
+    return info;
 }
-
+} // namespace nsLunaPLC

@@ -21,12 +21,15 @@
 #define LUNA_OS_CLUNA_HPP_
 
 #include <cstdint>
+#include <atomic>
 #include <utility>
 
 //#include "core/cTimer1kHz.hpp"
 #include "core/cTaskManager.hpp"
 #include "core/cLunaNamespace/cLunaDeviceRegistry.hpp"
 #include "core/cLunaNamespace/cLunaNamespace.hpp"
+#include "core/DeSAB/cLunaNetContainer.hpp"
+#include "driver/zephyr/cUart.hpp"
 #include "cLunaSystemMassageCodes.hpp"
 
 #define ANSI_RESET   "\033[0m"
@@ -43,7 +46,7 @@
 #define ANSI_LIGHTGRAY   "\033[37m"	
 
 /**
- * @brief Synchronization semaphore for the LunaRTOS 1 kHz timer tick.
+ * @brief Synchronization semaphore for the LunaOS 1 kHz timer tick.
  *
  * This semaphore is defined in @c core/cTimer1kHz.cpp and used by the main loop
  * to block until the next 1 kHz timer event occurs.
@@ -56,7 +59,9 @@
 namespace nsLunaPLC
 {
 	
-	class cLuna : public cvCycleCallback
+	class cLuna : public cvCycleCallback,
+	              public nsDeSAB::vDeSABErrorSink,
+	              public nsCommunicationBuffer::vUARTFatalLatch
 	{
 	private:
 		//void 				main_1kHz_timer_loop();
@@ -78,10 +83,14 @@ namespace nsLunaPLC
 		/**
 		 * Device objects must outlive Namespace leaves which borrow them. Member
 		 * declaration order therefore places the Registry first: C++ destroys
-		 * luna_namespace_ first and device_registry_ afterwards.
+		 * luna_namespace_, then the network container and its transports, and only
+		 * afterwards the device_registry_ and its booked UART objects.
 		 */
-		cLunaDeviceRegistry device_registry_;
-		cLunaNamespace       luna_namespace_;
+		cLunaDeviceRegistry       device_registry_;
+		nsDeSAB::cLunaNetContainer network_container_;
+		cLunaNamespace             luna_namespace_;
+		std::atomic<uint32_t>       irq_fatal_code_{0U};
+		std::atomic<uint32_t>       irq_fatal_detail_{0U};
 
 		constexpr 			ecSystemMessageClass getSystemMessageClass(uint32_t message_code);
 		
@@ -131,6 +140,16 @@ namespace nsLunaPLC
 		const cLunaDeviceRegistry& deviceRegistry() const noexcept
 		{
 			return device_registry_;
+		}
+
+		[[nodiscard]] nsDeSAB::cLunaNetContainer& networkContainer() noexcept
+		{
+			return network_container_;
+		}
+
+		[[nodiscard]] const nsDeSAB::cLunaNetContainer& networkContainer() const noexcept
+		{
+			return network_container_;
 		}
 
 		/**
@@ -184,6 +203,13 @@ namespace nsLunaPLC
 							    int param1,
 							    int param2
 							);
+
+		void reportDeSABError(
+			nsDeSAB::ecDeSABSeverity severity,
+			nsDeSAB::ecDeSABError error,
+			uint32_t detail) noexcept override;
+
+		void latchUartRxOverrunFromIrq(uint16_t hardware_instance) noexcept override;
 							
 		bool				confirmRunningFirmwareImage();
 	};

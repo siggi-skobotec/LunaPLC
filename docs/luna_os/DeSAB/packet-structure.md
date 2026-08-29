@@ -26,7 +26,7 @@ It owns knowledge of:
 - payload storage and bounds;
 - canonical byte order and serialization;
 - CRC generation and validation;
-- packet-local lifecycle/transaction metadata.
+- bounded packet-local content/serialization state.
 
 It does not own or interpret:
 
@@ -89,22 +89,41 @@ The current wire-visible flag allocation is:
 | 6 | internal DeSAB bus message |
 | 7 | reserved |
 
-Unsupported first-version features retain their assigned wire bits but must be
-rejected or discarded according to protocol policy. Their presence does not
-mean the corresponding feature is implemented.
+The normal DeSAB 1.0 application-packet profile is a strict whitelist:
+
+```text
+protocol     = 0x01
+ACK          = 0
+NACK         = 0
+request_ack  = 0 or 1
+multiframe   = 0
+broadcast    = 0
+system       = 0
+bus          = 0
+reserved     = 0
+```
+
+Reserved and unimplemented flags are not ignored. A CRC-valid packet from a
+known peer that violates this profile is discarded without ACK or NACK,
+increments profile-error diagnostics and raises a local Luna ERROR identifying
+an unsupported/incompatible DeSAB profile. This is a static firmware/project
+compatibility error, not a condition for protocol negotiation or retry repair.
+
+ACK and NACK packets are separate control-packet forms with the exact whitelist
+defined in section 10.
 
 ---
 
 ## 4. Payload capacity
 
-`payload_length` is a wire field. The locally supported maximum is a bounded
-MCU/project configuration value supplied through the authoritative
-configuration boundary.
+`payload_length` is a wire field. The locally supported maximum is supplied by
+the authoritative `mcu_parameter.h` boundary defined in
+[Stack and Network Architecture](stack-architecture.md).
 
-For the first test configuration:
+For the current LunaPLC version:
 
 ```text
-maximum payload = 40 bytes
+MAX_DESAB_PAYLOAD = 40 bytes
 ```
 
 The current maximum raw packet size is therefore:
@@ -135,8 +154,10 @@ The four-byte CRC is appended little endian. The algorithm corresponds to:
 - reflected input/output processing;
 - final XOR `0xFFFFFFFF`.
 
-The implementation boundary is `nsCommon::crc32c`, currently backed by
-Zephyr's `crc32_c(0, data, size, true, true)`.
+The implementation boundary is the platform-independent incremental
+`nsCommon::cCrc32c` primitive. `cPackage` is its only DeSAB owner: complete and
+cursor serialization use the same primitive and the UART transport has no CRC
+API or state.
 
 CRC provides accidental corruption detection, not authenticity,
 confidentiality or replay protection.
@@ -178,8 +199,11 @@ The incremental packet serializer:
 transport encoding.
 
 On RX, a transport provides one complete decoded raw packet byte sequence to
-the packet layer. The packet layer validates size, CRC, protocol and configured
-payload capacity before the packet may be routed or delivered.
+the packet layer. The packet layer first validates structural size, CRC and the
+configured payload bound without using untrusted header values for a response.
+After CRC trust, local-destination/known-peer lookup precedes the V1
+protocol/flag and hop-count admission defined below. No packet is delivered to
+a service until every stage succeeds.
 
 ---
 
@@ -188,10 +212,15 @@ payload capacity before the packet may be routed or delivered.
 An incomplete or malformed transport frame is not a `cPackage`; its handling
 belongs to the transport.
 
-If a complete packet has a trustworthy CRC but its payload exceeds the shared
-static SPS configuration, a known peer is running incompatible firmware or
-project data. This is a fatal configuration/system error and must not be hidden
-by truncation.
+An incoming UART transport frame that exceeds the configured frame capacity is
+discarded and resynchronized by the transport before a `cPackage` is produced.
+The transport increments oversize/frame diagnostics and raises a Luna WARNING.
+It does not allocate a larger diagnostic buffer merely to reconstruct and
+CRC-check the oversized data.
+
+This is distinct from loss of locally accepted bytes because a UART FIFO,
+`cUART` ring or transport ring overflowed. Such local byte loss violates the
+configured realtime invariant and is FATAL.
 
 If the packet cannot be completely reconstructed and CRC-validated, its header
 cannot be trusted for a NACK. It is discarded as malformed/corrupt input.
@@ -207,21 +236,64 @@ cannot be trusted for a NACK. It is discarded as malformed/corrupt input.
 - timeout processing;
 - future duplicate detection.
 
-An ACK/NACK response refers to the received packet's `package_id`. A ReplyToken
-copies this value so the original RX packet need not remain alive.
+Each `cLunaNet` assigns 16-bit package IDs continuously and cyclically. It does
+not maintain a free-ID set and does not search for unused IDs. Retries of one
+transaction retain the same ID; a later application reply is a new transaction
+and receives a new ID.
 
-The exact allocation policy, wraparound handling and correlation tuple remain
-protocol implementation details that must be fixed before interoperable
-ACK/retry deployment.
+ACK/NACK correlation uses at least:
 
-> **TODO(LunaPLC):** Define package_id allocation, wraparound protection and the
-complete ACK correlation key. The first point-to-point test has low bounded
-concurrency; more peers, longer timeouts or higher throughput require an
-explicit collision-safe rule.
+```text
+owning cLunaNet/domain + remote peer + package_id
+```
+
+The reversed source/destination endpoints and ports may additionally be
+validated defensively. A ReplyToken copies the received ID so the RX working
+packet need not remain alive.
+
+The current configuration must satisfy this invariant:
+
+> No acknowledged transaction remains open long enough for one complete
+> 16-bit package-ID wrap to collide with it.
+
+For version 1, the ACK timeout is at most 1000 ms. This simple rule is
+sufficient for the current bounded rates and transaction count.
+
+> **TODO(LunaPLC):** Change `package_id` to 32 bit if future rates or transaction
+lifetimes can no longer guarantee the wrap invariant. Prefer the wider wire
+field over introducing complex free-ID/recycling management.
 
 ---
 
-## 9. ACK and NACK wire semantics
+## 9. Hop-count semantics
+
+Every normal DeSAB packet is checked against the global configured hop-count
+limit from `mcu_parameter.h`:
+
+```text
+hop_count < configured limit
+    -> packet may continue through receive admission
+
+hop_count >= configured limit
+    -> discard
+    -> increment hop-limit diagnostics
+    -> report the configured Luna error
+    -> no ACK or NACK
+```
+
+Locally originated packets start with `hop_count = 0`. The current static
+topology does not forward packets and therefore does not modify hop count on
+local receive.
+
+> **TODO(LunaPLC):** When forwarding is introduced, the forwarding path must
+increment hop count before forwarding and recheck the global limit. Forwarding
+also requires the route, loop-prevention and duplicate rules referenced in
+[Network Topology](network-topology.md); the receive-side guard exists now so it
+cannot be bypassed by a later forwarding implementation.
+
+---
+
+## 10. ACK and NACK wire semantics
 
 ACK means:
 
@@ -230,34 +302,77 @@ ACK means:
 
 It does not confirm semantic payload validation or application processing.
 
-An ACK/NACK response uses the ReplyToken-derived reverse endpoint information
-and the original `package_id`. A NACK carries a protocol reason. NACK and
-timeout are distinct: NACK is an explicit remote response; timeout is absence
-of a matching response.
+An ACK is encoded as:
 
-The following conditions require distinct protocol meanings where applicable:
+```text
+protocol        = 0x01
+package_id      = received package_id
+source/destination NetIDs and ports = reversed received endpoints
+ACK             = 1
+NACK            = 0
+request_ack     = 0
+all other flags = 0
+hop_count       = 0
+payload length  = 0
+```
 
-- unsupported protocol;
-- payload/configuration incompatibility;
-- service input `BUFFER_OVERFLOW`;
-- closed/unregistered destination port (`FIREWALL_REJECTED`);
-- other explicitly defined receiver rejection.
+A NACK is encoded as:
 
-CRC failure is not a NACK reason in the current design because the untrusted
-header is not used for a response.
+```text
+protocol        = 0x01
+package_id      = received package_id
+source/destination NetIDs and ports = reversed received endpoints
+ACK             = 0
+NACK            = 1
+request_ack     = 0
+all other flags = 0
+hop_count       = 0
+payload length  = 1
+payload[0]      = canonical NACK reason
+```
 
-The exact NACK numeric assignments and final ACK/NACK payload encoding are
-still consciously open compatibility-sensitive values. Existing temporary
-enum values must not become canonical merely because they exist in code.
+The canonical reason table is:
 
-> **TODO(LunaPLC):** Canonically assign ACK/NACK payload encoding and NACK reason
-numbers before two independently built implementations depend on them. The
-current development endpoints can be updated together; deployed mixed-version
-interoperability makes later reassignment unsafe.
+| Value | Reason |
+|---:|---|
+| `0x00` | `UNDEFINED / INVALID` |
+| `0x01` | `PROTOCOL_NOT_SUPPORTED` |
+| `0x02` | `PAYLOAD_OR_CONFIG_INCOMPATIBLE` |
+| `0x03` | `FIREWALL_REJECTED` |
+| `0x04` | `BUFFER_OVERFLOW` |
+
+`CRC_ERROR` is not a NACK reason. A CRC-invalid packet has no trustworthy
+response endpoint.
+
+An unknown but one-byte NACK reason still means that delivery was rejected. It
+closes a matching transaction, increments NACK diagnostics, raises a Luna
+WARNING, records the reason as unknown and is not automatically retried. The
+local implementation must not emit `UNDEFINED / INVALID` as a rejection reason.
+
+`PROTOCOL_NOT_SUPPORTED` may be emitted only for an explicitly defined case in
+which the common packet envelope remains trustworthy even though the requested
+protocol is unsupported. An arbitrary unknown protocol value does not by itself
+authorize interpreting its flags or sending a response.
+
+Only the forms above are valid control packets. The following are malformed:
+
+- ACK and NACK both set;
+- ACK/NACK combined with `request_ack`, broadcast, multiframe, system, bus or
+  any reserved/unknown flag;
+- ACK with payload;
+- NACK without exactly one payload byte;
+- either control packet with nonzero `hop_count` or a protocol other than
+  `0x01`.
+
+Malformed control packets are discarded, counted and never answered. When the
+packet is CRC-valid and belongs to a known peer, its contradictory V1 profile
+also raises the local unsupported-profile ERROR. A well-formed response for
+which no matching transaction exists is instead an unexpected/late response;
+it is counted and discarded without a reply.
 
 ---
 
-## 10. Local metadata
+## 11. Local metadata
 
 Local packet metadata is never serialized. It may include:
 
@@ -276,7 +391,7 @@ state. The API must distinguish content copy from native C++ object copying.
 
 ---
 
-## 11. Ownership boundary
+## 12. Ownership boundary
 
 Packet storage ownership is defined in
 [Stack and Network Architecture](stack-architecture.md):
@@ -290,7 +405,7 @@ Packet storage ownership is defined in
 
 ---
 
-## 12. Idempotent application semantics
+## 13. Idempotent application semantics
 
 The current packet/transaction model permits retry duplicates. Application
 protocols must therefore follow the idempotent-state rule defined canonically
@@ -299,7 +414,7 @@ semantics.
 
 ---
 
-## 13. Deferred packet/protocol features
+## 14. Deferred packet/protocol features
 
 The header retains reserved bits for multiframe, broadcast and future system
 protocols. Their behaviour and concrete TODOs are defined canonically in
@@ -309,7 +424,7 @@ wire fields for features that are not yet specified.
 
 ---
 
-## 14. Packet invariants
+## 15. Packet invariants
 
 1. The raw packet is transport-independent.
 2. Source and destination are final logical endpoints inside one network.
@@ -317,9 +432,13 @@ wire fields for features that are not yet specified.
 4. Native C++ layout is never copied directly to the wire.
 5. CRC is generated and validated only by the packet layer.
 6. CRC-invalid packets produce neither ACK nor NACK.
-7. `package_id` is copied into ReplyToken state for responses.
+7. `package_id` is assigned by `cLunaNet`; retries retain it and responses copy
+   the received value.
 8. Local metadata is never serialized.
 9. Local payload capacity is bounded by one authoritative configuration source.
 10. Packet storage and transport queues remain bounded.
-11. Unsupported future flags do not imply implemented behaviour.
-12. Current application-visible DeSAB operations are idempotent assignments.
+11. Unsupported/reserved V1 flags are rejected as a local profile ERROR and
+    never ignored or answered.
+12. Hop-count admission is enforced even though forwarding is not implemented.
+13. ACK/NACK use only their canonical whitelist forms and never request ACK.
+14. Current application-visible DeSAB operations are idempotent assignments.

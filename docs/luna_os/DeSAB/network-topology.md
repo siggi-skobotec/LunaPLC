@@ -123,6 +123,7 @@ An incoming packet is processed only when:
 - packet integrity is valid;
 - its destination is the local NetID;
 - its source NetID has a registered PeerRecord;
+- its V1 profile and hop count pass packet-layer admission;
 - its destination port has a valid service binding or yields a defined NACK.
 
 Packets for another destination are discarded; they are not forwarded.
@@ -131,6 +132,11 @@ routes at runtime.
 
 Broadcast markers remain reserved in the packet format but broadcast is not
 processed in the first version.
+
+The physical ingress device is diagnostic metadata, not receive admission. A
+known peer arriving through a device different from its configured TX route is
+counted/reported but not rejected for that reason. Replies always use the
+configured canonical TX route.
 
 ---
 
@@ -148,21 +154,26 @@ coordinated functions must stop.
 
 ## 8. Project-wide identity data
 
-Concrete participant IDs and future global SPS node/label identifiers belong
-to one project-wide data source shared by all MCUs of the same SPS project.
+### Current rule
 
-```cpp
-class cLunaProjectData
-{
-public:
-    static constexpr tLunaNetID E31B_ID{...};
-    static constexpr tLunaNetID IMX8M_M4_ID{...};
-};
+Concrete participant IDs are declared once in
+`src/config/luna_project_ids.hpp`. Each target's authoritative
+`mcu_parameter.h` includes that file and selects its local and expected peer ID.
+The network copies those values into setup-locked runtime records. Capacities,
+timeouts and wire limits remain defined only through `mcu_parameter.h`; the
+shared identity file does not override them.
+
+```text
+L260007 sensor/controller node   0x26000740
+L260009 i.MX8MM bridge node      0x26000910
 ```
 
-The project-data file is not a manager and contains no runtime network state.
-A temporary shared include directory is acceptable until generated SPS project
-data replaces the handwritten representation.
+**Reason:** all MCUs of the static SPS project require one common source for
+participant identity, while each firmware target still needs one unambiguous
+configuration boundary.
+
+**Future direction:** generate the shared identities and the per-target
+selection from the future SPS project model.
 
 ---
 
@@ -173,19 +184,26 @@ profile.
 
 > **TODO(LunaPLC):** Define master admission and commissioning before a configured
 master may assign identities or authorize placement. Current firmware uses
-shared static project data and has no dynamic master protocol.
+the static `mcu_parameter.h` configuration and has no dynamic master protocol.
 
 > **TODO(LunaPLC):** Define bounded WHO_HAS/I_HAVE discovery and route repair before
 routes may be learned or changed during RUN. Current routes are complete,
 direct and setup-locked.
 
+> **TODO(LunaPLC):** Define alternative-route priority, failover admission,
+transaction interaction and deterministic recovery before one destination may
+have several usable routes. The current table has exactly one configured TX
+device per destination and performs no automatic fallback.
+
 > **TODO(LunaPLC):** Define dynamic address assignment and atomic peer/route update
 before a participant address may change at runtime. Current NetIDs remain fixed
 for the whole RUN phase.
 
-> **TODO(LunaPLC):** Define forwarding, hop-limit handling, route metrics, aging and
-loop prevention before multi-hop or redundant topology is admitted. Current
-networks never forward packets for another destination.
+> **TODO(LunaPLC):** Define forwarding ownership, route metrics, aging, loop
+prevention and bounded duplicate handling before multi-hop or redundant
+topology is admitted. Receive-side hop-limit validation already exists; a
+future forwarding path must increment hop count and recheck that limit before
+transmission. Current networks never forward packets for another destination.
 
 > **TODO(LunaPLC):** Define broadcast admission, bounded fan-out and duplicate
 suppression before broadcast is processed. Current networks accept unicast
@@ -211,3 +229,5 @@ protocol concerns and their canonical TODO is maintained in
 10. Broadcast, discovery, forwarding and dynamic addresses are not implemented.
 11. Transport-native addressing remains outside the DeSAB packet.
 12. Local hard-real-time control never depends on DeSAB delivery.
+13. Ingress-device mismatch is diagnostic only; configured TX routes remain
+    authoritative.

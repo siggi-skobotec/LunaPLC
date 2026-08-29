@@ -9,6 +9,7 @@
 #define LUNA_OS_CORE_CTASKMANAGER_HPP_
 
 #include <stdint.h>
+#include <atomic>
 #include <zephyr/kernel.h>
 
 namespace nsLunaPLC
@@ -97,7 +98,7 @@ namespace nsLunaPLC
 		/**
 		 * Executes this entry if it contains a valid task.
 		 *
-		 * Root entries do not contain a task and are not executed.
+		 * Root entries contain the LunaOS callback and are executed first.
 		 *
 		 * @param task_queue
 		 *        Queue from which this task is executed.
@@ -109,9 +110,9 @@ namespace nsLunaPLC
 	
 		
 	/**
-	 * Manages all cyclic LunaRTOS task queues and owns the scheduler timing loop.
+	 * Manages all cyclic LunaOS task queues and owns the scheduler timing loop.
 	 *
-	 * The schedule manager is the central execution unit of LunaRTOS. After system
+	 * The schedule manager is the central execution unit of LunaOS. After system
 	 * setup, it takes control over the processor by entering schedulerLoop().
 	 *
 	 * The 1 kHz hardware timer releases an internal Zephyr semaphore. The scheduler
@@ -127,7 +128,7 @@ namespace nsLunaPLC
 	 * driver tasks.
 	 *
 	 * Each task queue has a root entry. These root entries are real executable
-	 * entries and point back to the LunaRTOS system object. They are used as
+	 * entries and point back to the LunaOS system object. They are used as
 	 * OS-level phase hooks and always have the highest priority.
 	 *
 	 * Normal schedule entries are allocated during system setup and are not deleted
@@ -260,7 +261,7 @@ namespace nsLunaPLC
 		ecTaskQueue			active_main_phase = ecTaskQueue::input;
 
 		/**
-		 * Zephyr counter device used as the 1 kHz LunaRTOS scheduler timer.
+		 * Zephyr counter device used as the 1 kHz LunaOS scheduler timer.
 		 *
 		 * The device is configured by setup1kHzTimer() before schedulerLoop()
 		 * enters the endless scheduling loop.
@@ -276,6 +277,10 @@ namespace nsLunaPLC
 		 * The semaphore count is also used to detect missed scheduler ticks.
 		 */
 		struct k_sem timer_1khz_sem;
+		std::atomic<int> irq_timer_error_{0};
+		bool accepting_entries_ = true;
+		bool initialized_ = false;
+		bool timer_configured_ = false;
 		
 		/**
 		 * Zephyr counter callback for the 1 kHz scheduler timer.
@@ -317,11 +322,11 @@ namespace nsLunaPLC
 		 * Configures and starts the 1 kHz scheduler timer.
 		 *
 		 * The timer device is taken from the Zephyr devicetree alias
-		 * lunartos_1khztimer. The timer top value is configured so that the callback
+		 * lunaplc_1khztimer. The timer top value is configured so that the callback
 		 * is executed once per millisecond.
 		 *
 		 * If the timer cannot be configured or started, this is a fatal system
-		 * error because LunaRTOS cannot run without its scheduler tick.
+		 * error because LunaOS cannot run without its scheduler tick.
 		 */
 		void setup1kHzTimer();
 
@@ -346,7 +351,7 @@ namespace nsLunaPLC
 		 * In that case a fatal system error is raised.
 		 *
 		 * @param luna
-		 *        LunaRTOS system instance used to report the fatal error.
+		 *        LunaOS system instance used to report the fatal error.
 		 */
 		void check1kHzTickOverrun(cLuna* luna);
 
@@ -394,10 +399,11 @@ namespace nsLunaPLC
 		
 		nsLunaPLC::ecTimerMode 		timer_mode = nsLunaPLC::ecTimerMode::NO_INIT;
 		
-		void firstSetup1kHzTimerInterrupt();
+		bool firstSetup1kHzTimerInterrupt();
 		
 		
 	public:
+		~cScheduleManager();
 	    //cScheduleEntry* first_entry = nullptr;
 	    //cScheduleEntry* last_entry = nullptr;
 
@@ -442,7 +448,7 @@ namespace nsLunaPLC
 		 * the hardware timer and does not enter the scheduler loop.
 		 *
 		 * @param system_task
-		 *        LunaRTOS system callback object used by all root entries.
+		 *        LunaOS system callback object used by all root entries.
 		 */
 		void init(
 			cvCycleCallback* system_task
@@ -463,7 +469,7 @@ namespace nsLunaPLC
 		 *
 		 * - wait for 1 kHz semaphore
 		 * - detect missed ticks
-		 * - update system time through the LunaRTOS system object
+		 * - update system time through the LunaOS system object
 		 * - reset/feed the watchdog hook
 		 * - execute FastRun
 		 * - continue cooperative main-cycle tasks until the next tick is pending
@@ -471,7 +477,7 @@ namespace nsLunaPLC
 		 * This method is not expected to return.
 		 *
 		 * @param luna
-		 *        LunaRTOS system instance used for system hooks, watchdog handling
+		 *        LunaOS system instance used for system hooks, watchdog handling
 		 *        and fatal error reporting.
 		 */
 		void schedulerLoop(cLuna* luna);
@@ -480,4 +486,3 @@ namespace nsLunaPLC
 }//namespace
 
 #endif /* LUNA_OS_CORE_CTASKMANAGER_HPP_ */
-

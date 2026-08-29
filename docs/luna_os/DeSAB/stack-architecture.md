@@ -50,7 +50,7 @@ domain.
 
 ```text
 cLuna
-└── DeSAB stack / network manager
+└── central DeSAB network container
     ├── cLunaNet "hauptnetz"
     │   ├── local NetID
     │   ├── PeerRecords and AddressTokens
@@ -65,7 +65,7 @@ cLuna
         └── independent domain state
 ```
 
-The central stack/network manager:
+The central DeSAB network container:
 
 - is owned by `cLuna`;
 - creates and owns `cLunaNet` instances;
@@ -76,8 +76,16 @@ The central stack/network manager:
 
 `cLunaNet` owns all state that exists only inside one domain. It may use narrow
 private helper types for route lookup, service dispatch or transactions, but
-there is no parallel public Router or Manager layer. There is one canonical
-send path and one canonical service-binding table.
+there is no public `cDeSABRouter` or domain-local `cDeSABManager` layer. Private
+helpers do not own parallel topology or packet paths. There is one canonical
+send path and one canonical service-binding table per network.
+
+The C++ ownership order must make every non-owning reference disappear before
+its target. The required effective construction/lifetime order is Device
+Registry, central network container, then Namespace publication; destruction is
+the reverse. Scheduler/callback activity must stop before callback targets are
+destroyed in host tests. During normal embedded operation these system-lifetime
+objects are not regularly destroyed.
 
 ---
 
@@ -115,7 +123,7 @@ The public network path is:
 ```
 
 The global namespace contains one typed leaf at `/net` referring non-owningly
-to the central DeSAB stack/network manager. The remaining subpath is delegated
+to the central DeSAB network container. The remaining subpath is delegated
 to that object:
 
 ```text
@@ -195,19 +203,68 @@ allocated from the normal Luna setup heap if:
 - the object remains valid for the required runtime lifetime;
 - no runtime path resizes or frees the structure.
 
-The authoritative MCU/project configuration boundary is currently
-`mcu_parameter.h`. It provides the local maximum DeSAB payload and the required
-table, UART, transport and pool capacities. Service-private RX capacity remains
-a property of the service.
+For the current LunaPLC version, `mcu_parameter.h` is the single authoritative
+MCU/project configuration source. It provides the local maximum DeSAB payload,
+global hop-count limit and required network, table, UART, transport and pool
+capacities. Service-private RX capacity remains a property of the service. No
+second DeSAB configuration source may override or duplicate these values.
+Each firmware build must resolve exactly one such header. Different target
+builds may have target-specific `mcu_parameter.h` files, but a build must never
+combine them or obtain the same DeSAB value from another header. Shared
+wire values must be kept identical for all participating firmware.
 
-For the first test configuration:
+### Current rule: initial static sizing
+
+The participating first-build targets use these local capacities:
 
 ```text
-maximum DeSAB payload = 40 bytes
+networks                 1
+peers/routes             4 / 4 per network
+service bindings         8 per network
+AddressTokens            8 per network
+transport devices        1 per network
+central TX slots         8 per network
+reserved control slots   2 of the 8 TX slots
+UART RX/TX rings         128 / 128 bytes
+decoded transport frame  80 bytes
+ACK timeout              1000 ms
+maximum retries          3
+hop-count limit          8
+```
+
+Control traffic first uses the reserved tail of the central pool and may also
+use an otherwise free application slot. Application reservations can never use
+the two reserved slots. Control slots are submitted before queued application
+slots on the same processing pass.
+
+**Reason:** these values bound the known two-participant, one-link bring-up
+topology with explicit headroom while keeping every runtime structure small and
+predictable. The 80-byte decoded frame buffer exceeds the 63-byte maximum raw
+V1 packet without becoming a second packet queue.
+
+**Future direction:** generated SPS project data shall calculate target-local
+capacities from declared peers, services and links. Capacity changes remain
+explicit configuration changes and must be verified against measured scheduler
+load before deployment.
+
+For the current LunaPLC version:
+
+```text
+MAX_DESAB_PAYLOAD = 40 bytes
 ```
 
 Concrete remaining capacities and TX-pool formula tuning are configuration
 values, not wire-protocol invariants.
+
+This arrangement is deliberately pragmatic. It gives the first multi-MCU
+implementation one simple compile-time authority while SPS project generation
+does not yet exist.
+
+> **TODO(LunaPLC):** Move suitable MCU/project DeSAB values from
+`mcu_parameter.h` into one generated SPS/project configuration layer when the
+project generator is implemented. The current header remains binding until the
+replacement becomes canonical; adding an intermediate parallel source is not
+permitted.
 
 ---
 
@@ -241,9 +298,19 @@ Peer names are copied once per network and retained for diagnostics. Tokens for
 different ports of the same peer reference the same PeerRecord instead of
 duplicating the name.
 
-Concrete project participant IDs and future global SPS node/label identifiers
-belong in one shared project-data file, conceptually `cLunaProjectData`, used by
-all MCUs of one SPS project. They are project data, not network-manager state.
+Current project participant IDs are declared once in
+`src/config/luna_project_ids.hpp`. Each target's authoritative
+`mcu_parameter.h` includes that shared identity file and selects its local and
+peer IDs. Consequently production code still consumes configuration only
+through exactly one `mcu_parameter.h`; the shared file is project identity data,
+not a competing capacity or protocol-configuration source. IDs are copied into
+network-owned runtime state during setup, not mutable network-manager state.
+
+**Reason:** all firmware images of one static SPS project must compile the same
+participant identities without duplicating numeric literals in target headers.
+
+**Future direction:** the SPS project generator shall generate the identity
+file and target selections together.
 
 ---
 
@@ -264,6 +331,11 @@ is the local NetID. Broadcast and forwarding are not implemented. A source
 NetID without a registered PeerRecord is silently discarded without creating
 a ReplyToken, AddressToken or runtime registration.
 
+Ingress-device identity is local diagnostic metadata only. A known peer is not
+rejected because a packet arrived through a device other than its configured TX
+route; the mismatch is counted/reported. Replies always use the peer's
+canonical static TX route, never an inferred reverse ingress route.
+
 ---
 
 ## 9. AddressToken
@@ -283,7 +355,8 @@ It:
 - remains valid for the configured runtime lifetime.
 
 Tokens are created during setup only after the peer and required static network
-configuration are complete. Discovery-related states such as `PENDING` are not
+configuration are complete; creation fails if the peer or required static
+configuration is missing. Discovery-related states such as `PENDING` are not
 part of the static first implementation. Reachability, degraded operation and
 device malfunction belong to the PeerRecord or network state, not to every
 token.
@@ -304,7 +377,11 @@ metadata therefore belongs to the network binding table, not to intrusive
 single-registration fields inside the service.
 
 Bindings remain active after `up()`. Runtime unregister/disable is not
-supported. A registered service must outlive every binding that references it.
+supported. A registered service must have system lifetime and outlive every
+binding that references it. Services and other callback targets are directly or
+indirectly owned by `cApp`, `cLuna` or another system-lifetime object. The
+embedded RUN/FATAL model does not normally destroy these objects; host tests
+must stop scheduler/callback activity before destroying their fixtures.
 
 The receive interface is synchronous and conceptually receives:
 
@@ -344,6 +421,11 @@ runtime pool is required.
 Automatic ACK/NACK generation consumes the token immediately in the synchronous
 RX path.
 
+If a service copies the token for a later application response, it uses only
+the peer/port addressing information. The later response reserves a normal
+application TX slot, receives a new `package_id` and follows the normal ACK
+policy. The received ID is reused only by the immediate ACK/NACK transaction.
+
 ---
 
 ## 12. RX ownership and processing
@@ -371,15 +453,16 @@ Partial transport frames never occupy the working packet. The network does not
 retain received packets after synchronous processing and does not provide a
 second hidden service queue.
 
-If a normal service cannot accept a valid packet:
+If a service returns an ordinary capacity failure for a valid packet:
 
 - it does not receive ownership;
 - `NACK(BUFFER_OVERFLOW)` is generated when possible and requested;
 - Luna emits a WARNING;
-- service/project policy may escalate to ERROR or FATAL.
+- the service may independently escalate according to its domain knowledge.
 
-Failure of a critical system/emergency service to accept a packet is FATAL.
-The fatal path never waits for successful NACK transmission.
+The binding table contains no service-criticality/overflow policy. A service
+whose own hard invariant is violated invokes the central FATAL path itself.
+After FATAL is latched, sending a WARNING or NACK is not a prerequisite.
 
 ---
 
@@ -418,6 +501,11 @@ state.
 Normal application capacity and control capacity are distinguished. Reserved
 control slots ensure ordinary traffic cannot consume all capacity required for
 ACK/NACK. Exact pool sizing and reserve tuning remain configuration policy.
+
+If a required ACK/NACK cannot reserve a control slot, `cLunaNet` increments
+`control_tx_exhausted`, emits a WARNING, creates no side queue and immediately
+releases the RX working packet. The original sender may later time out and use
+its normal retry/error path. One exhausted control slot is not FATAL.
 
 TX-pool exhaustion before reservation means that no packet is created. It is
 diagnosed but is not automatically fatal; the requesting service decides
@@ -460,8 +548,12 @@ Every received NACK increments diagnostics and generates at least a Luna
 WARNING. Further escalation depends on its reason and central network/project
 policy. NACK and timeout remain diagnostically distinct.
 
-Exact retry counts, timeout values and NACK wire assignments remain consciously
-open configuration/protocol details.
+The current configuration uses an ACK timeout of 1000 ms and at most three
+retries. Retries retain the transaction's `package_id`; no exponential backoff
+or free-ID management is introduced. Timeout and `BUFFER_OVERFLOW` are
+retryable. Protocol/config incompatibility, firewall rejection and unknown
+NACK reasons are not automatically retried. Packet wire details and the reason
+table are canonical in [Packet Structure](packet-structure.md).
 
 ---
 
@@ -471,7 +563,7 @@ The scheduler-visible hierarchy is:
 
 ```text
 Luna 1-kHz FastTrack
-    -> DeSAB stack / network manager
+    -> central DeSAB network container
         -> each ONLINE cLunaNet
             -> each active transport device
 ```
@@ -481,13 +573,16 @@ network processes its devices successively. One device call advances bounded
 RX and TX work; it may skip an inactive/down device.
 
 The 1-kHz timer begins only after setup, so `up()` can arm a network without
-starting it during configuration. The amount of work per tick must be locally
-bounded even though stronger general WCET/overrun enforcement is future work.
+starting it during configuration. The network processes the bounded work held
+by its configured transport buffers deterministically. Version 1 does not
+introduce an artificially small per-tick byte quota that could remain below the
+maximum sustained input rate.
 
-> **TODO(LunaPLC):** Define and enforce a configured per-tick byte/frame budget and
-general scheduler WCET monitoring. The initial low-bandwidth UART and fast MCU
-provide sufficient margin; higher link rates or more devices invalidate that
-assumption.
+> **TODO(LunaPLC):** Add general scheduler/WCET monitoring and explicit
+per-subsystem execution budgets when faster links, more devices or measured
+runtime load make the current bounded-buffer/1-kHz assumption insufficient.
+The current static topology, configured buffers and approximately 100-kbaud
+UART links provide the initial operating assumption.
 
 ---
 
@@ -503,6 +598,9 @@ Network and transport diagnostics follow
 - TX-pool exhaustion and high-water use;
 - packet rejection and unknown-source discard;
 - service `BUFFER_OVERFLOW`;
+- profile and hop-limit rejection;
+- exhausted control TX reserve;
+- ingress/route mismatch;
 - per-transport error statistics attributed by ingress/egress device.
 
 The layer detecting an event increments the authoritative counter. The network
@@ -523,13 +621,19 @@ This subsystem reports:
 
 - malformed transport frame: discard/resync and diagnostic counter;
 - CRC-invalid packet: silent protocol discard, CRC counter, no ACK/NACK;
-- valid oversized packet from a known peer: fatal configuration/firmware
-  incompatibility;
-- unknown source in static mode: silent discard;
-- ordinary service capacity failure: NACK if possible plus WARNING;
-- critical service capacity failure: FATAL;
+- oversized incoming transport frame: discard/resync, counter and WARNING;
+- incompatible V1 profile from a known peer: discard, counter, no response and
+  local Luna ERROR;
+- hop-count limit reached: discard, counter, no response and configured Luna
+  error;
+- unknown source in static mode: no wire response or runtime identity;
+  increment the local discard diagnostic without requiring a WARNING;
+- ordinary service capacity result: NACK if requested/possible plus WARNING;
+- service-internal critical capacity failure: the service invokes FATAL;
+- exhausted control TX reserve: no response, counter and WARNING;
 - TX-pool exhaustion: deterministic local rejection and diagnostic event;
-- UART/FIFO/software-RX overrun: FATAL realtime invariant violation.
+- UART/FIFO/software/transport RX byte loss: FATAL realtime invariant
+  violation.
 
 No fatal path depends on successfully transmitting a diagnostic or NACK.
 
@@ -547,12 +651,12 @@ reporting are maintained in [System Diagnostics](../system-diagnostics.md).
 
 ## 19. Architecture invariants
 
-1. `cLuna` owns one central DeSAB stack/network manager.
+1. `cLuna` owns one central DeSAB network container.
 2. One `cLunaNet` represents exactly one independent DeSAB domain.
 3. `cLunaNet` owns all domain-local topology, packet resources and transport
    devices.
 4. Private routing/dispatch helpers do not define parallel public paths.
-5. The global namespace publishes only the central manager at `/net` and owns
+5. The global namespace publishes only the central container at `/net` and owns
    no network object.
 6. Network topology and capacities are finalized before RUN.
 7. Peer identity, numeric address and route are distinct concepts.
@@ -567,6 +671,6 @@ reporting are maintained in [System Diagnostics](../system-diagnostics.md).
     queue.
 15. ACK/NACK/retry are network responsibilities.
 16. DeSAB runtime paths allocate no heap memory and grow no structures.
-17. Devices are processed through the network manager's 1-kHz hierarchy, not
+17. Devices are processed through the network container's 1-kHz hierarchy, not
     as independent scheduler entries.
 18. Diagnostics are monotonic, bounded state and never justify hidden queues.

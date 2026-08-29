@@ -220,7 +220,7 @@ them alive for every published leaf and delegated result that can reference
 them.
 
 For devices, the Device Registry owns the Luna device representation. For
-networks, the central DeSAB network manager owns its `cLunaNet` instances. The
+networks, the central DeSAB network container owns its `cLunaNet` instances. The
 namespace merely publishes non-owning typed references.
 
 Multiple leaves or future aliases may refer directly to the same object. They
@@ -285,7 +285,7 @@ The current project conventions are:
 ```
 
 These are conventions of the registering subsystems, not special namespace
-syntax. The central DeSAB network manager is published at `/net` and delegates
+syntax. The central DeSAB network container is published at `/net` and delegates
 `/net/<name>` internally as defined by
 [DeSAB Stack and Network Architecture](../DeSAB/stack-architecture.md).
 

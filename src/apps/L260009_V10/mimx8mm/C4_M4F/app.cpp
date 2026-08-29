@@ -17,6 +17,8 @@
 #include "luna_os/app/cINA351.hpp"
 #include "luna_os/core/cTaskManager.hpp"
 #include "luna_os/driver/zephyr/cUart.hpp"
+#include "luna_os/core/DeSAB/cDeSAB_UART_Device.hpp"
+#include "mcu_parameter.h"
 
 #include "luna_os/SPS/Device/Input/cADC.h"
 #include "luna_os/SPS/Device/Input/cI2C_TMP117.h"
@@ -24,7 +26,7 @@
 #include "common/tools.h"
 
 #include "zephyr/logging/log.h"
-LOG_MODULE_REGISTER(LunaRTOS_app, LOG_LEVEL_DBG); 
+LOG_MODULE_REGISTER(LunaOS_app, LOG_LEVEL_DBG);
 
 /* Core clock frequency: 96MHz */
 #define CLOCK_INIT_CORE_CLOCK               96000000U
@@ -100,21 +102,14 @@ class cSPS: public cvCycleCallback
 {
 	cLuna *luna;
 
-	uint32_t cycels;
+	uint32_t cycels = 0U;
 	
-	nsLunaPLC::nsCommunicationBuffer::cUART  uart_debug;
-	nsLunaPLC::nsCommunicationBuffer::cUART  uart_desab;
+	nsLunaPLC::nsCommunicationBuffer::cUART* uart_desab = nullptr;
+	nsDeSAB::cLunaNet* main_network = nullptr;
+	nsDeSAB::cDeSAB_UART_Device* desab_transport = nullptr;
 
-	static const uint16_t uart_buffer_size_debug_rx = 64;
-	static const uint16_t uart_buffer_size_debug_tx = 1024;
-	
-	uint8_t		uart_debug_rx_buffer[cSPS::uart_buffer_size_debug_rx];
-	uint8_t		uart_debug_tx_buffer[cSPS::uart_buffer_size_debug_tx];
-	uint8_t		uart_desab_rx_buffer[cSPS::uart_buffer_size_debug_rx];
-	uint8_t		uart_desab_tx_buffer[cSPS::uart_buffer_size_debug_tx];
-
-	const struct device *luna_debug_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_debug));
 	const struct device *luna_desab_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_desab));
+	const struct device *luna_1khz_timer = DEVICE_DT_GET(DT_ALIAS(lunaplc_1khztimer));
 
 //	const struct gpio_dt_spec led_info      	= GPIO_DT_SPEC_GET(DT_ALIAS(led_info), gpios);
 	
@@ -132,8 +127,41 @@ public:
 		
 //		this->tmp117  				= new nsSPS::cI2C_TMP117(i2c, 0x48, 1000);
 		
-		this->uart_debug.setup(this->luna_debug_dev, this->uart_debug_rx_buffer, this->uart_buffer_size_debug_rx, this->uart_debug_tx_buffer, cSPS::uart_buffer_size_debug_tx);
-		this->uart_desab.setup(this->luna_desab_dev, this->uart_desab_rx_buffer, this->uart_buffer_size_debug_rx, this->uart_desab_tx_buffer, cSPS::uart_buffer_size_debug_tx);
+		const auto desab_registration = this->luna->registerDevice(
+		    "/dev/uart/4", this->uart_desab, this->luna_desab_dev, 4U);
+		if (!desab_registration.succeeded() ||
+		    this->uart_desab->book({115200U, nsDeSAB::config::uart_rx_ring_bytes,
+		                            nsDeSAB::config::uart_tx_ring_bytes}, this->luna) !=
+		        nsLunaPLC::nsCommunicationBuffer::ecUARTResult::ok)
+		{
+			this->luna->handleSystemMessage(ecSystemMessageCode::desab_setup_fatal,
+			    "UART registration/booking failed", 0, 0);
+		}
+		const nsDeSAB::sLunaNetSetup network_setup{
+		    LUNA_DESAB_LOCAL_NET_ID,
+		    nsDeSAB::config::peer_capacity,
+		    nsDeSAB::config::route_capacity,
+		    nsDeSAB::config::service_capacity,
+		    nsDeSAB::config::address_token_capacity,
+		    nsDeSAB::config::transport_capacity,
+		    nsDeSAB::config::tx_pool_capacity,
+		    nsDeSAB::config::control_tx_reserve};
+		if (this->luna->networkContainer().createNetwork(
+		        "main", network_setup, this->main_network) != nsDeSAB::ecLunaNetResult::ok ||
+		    this->main_network->createTransport(
+		        this->desab_transport, *this->uart_desab, 4U,
+		        nsDeSAB::config::transport_decoded_frame_bytes, this->luna) !=
+		        nsDeSAB::ecLunaNetResult::ok ||
+		    this->main_network->addPeer("sensor", LUNA_DESAB_PEER_NET_ID) !=
+		        nsDeSAB::ecLunaNetResult::ok ||
+		    this->main_network->addRoute(LUNA_DESAB_PEER_NET_ID, *this->desab_transport) !=
+		        nsDeSAB::ecLunaNetResult::ok)
+		{
+			this->luna->handleSystemMessage(ecSystemMessageCode::desab_setup_fatal,
+			    "Static DeSAB topology setup failed", 0, 0);
+		}
+		this->luna->scheduleManager.config_mcu(
+		    luna_1khz_timer, nsLunaPLC::ecTimerMode::DYNAMIC_TOP);
 
 /*		if (!gpio_is_ready_dt(&this->thermo_shdn))
 		{
@@ -165,8 +193,6 @@ public:
 	
 	void onTaskManagerCycle(ecTaskQueue cycle_slot, uint32_t callback_id) override
 	{
-		char buffer[30];
-
 //		LOG_INF("Test: %i", this->luna->ms());
 //		this->uart_desab.printf(buffer, 30, "Hallo Welt!");
 		if(cycle_slot == ecTaskQueue::processing)
@@ -295,5 +321,3 @@ extern "C" void assert_post_action(const char *file, unsigned int line)
 
     k_panic();
 }
-
-

@@ -65,6 +65,15 @@ void nsLunaPLC::cLuna::setup()
 	// scheduler root entries can call OS-level hooks for FastRun, Input,
 	// Processing and Output.
 	this->scheduleManager.init(this);
+
+	if (this->network_container_.configure(nsDeSAB::config::network_capacity, this) !=
+	    nsDeSAB::ecLunaNetResult::ok ||
+	    this->luna_namespace_.appendPath("/net", this->network_container_) !=
+	    ecLunaNamespaceResult::ok)
+	{
+		this->handleSystemMessage(ecSystemMessageCode::desab_setup_fatal,
+		    "DeSAB network container setup failed", 0, 0);
+	}
 	
 	////////////////////////////////////////////////////	
 	// Constom Board Setup 
@@ -79,6 +88,11 @@ void nsLunaPLC::cLuna::setup()
 
 void nsLunaPLC::cLuna::sealSetupInfrastructure() noexcept
 {
+	if (this->network_container_.seal() != nsDeSAB::ecLunaNetResult::ok)
+	{
+		this->handleSystemMessage(ecSystemMessageCode::desab_setup_fatal,
+		    "DeSAB network setup incomplete", 0, 0);
+	}
 	this->device_registry_.seal();
 	(void)this->luna_namespace_.seal();
 }
@@ -102,7 +116,7 @@ void nsLunaPLC::cLuna::main_1kHz_timer_loop()
 		//LOG_INF("ok");
 	}
 
-	//LunaRTOS_board_system_loop(this->ms);
+	//LunaOS_board_system_loop(this->ms);
 }//*/
 
 void nsLunaPLC::cLuna::__watchdog_reset()
@@ -122,7 +136,15 @@ void nsLunaPLC::cLuna::onTaskManagerCycle(
     switch (task_queue)
     {
         case nsLunaPLC::ecTaskQueue::fast_run:
-            this->_ms++;
+			if (const uint32_t fatal = this->irq_fatal_code_.exchange(0U,
+			        std::memory_order_acq_rel); fatal != 0U)
+			{
+				this->handleSystemMessage(
+				    static_cast<ecSystemMessageCode>(fatal),
+				    "IRQ-latched fatal communication invariant",
+				    static_cast<int>(this->irq_fatal_detail_.load(std::memory_order_relaxed)), 0);
+			}
+			this->network_container_.process1kHz(static_cast<uint32_t>(this->_ms));
 			//this->onFastRunHook();
             if(!(this->_ms % 1000))
 			{
@@ -153,8 +175,13 @@ void nsLunaPLC::cLuna::start()
 {
 	sgLuna = this;
 	
-	LOG_INF("Starte LunaRTOS");
+	LOG_INF("Starte LunaOS");
 	this->setup();
+	if (this->network_container_.enterOnline() != nsDeSAB::ecLunaNetResult::ok)
+	{
+		this->handleSystemMessage(ecSystemMessageCode::desab_setup_fatal,
+		    "DeSAB network failed to enter ONLINE", 0, 0);
+	}
 
 	LOG_INF("Starte Abgeschlosse. SPS loop Startet.");
 	
@@ -165,7 +192,7 @@ void nsLunaPLC::cLuna::start()
 /*
 void nsLunaPLC::cLuna::handleSystemMassage(ecSystemMessageCode error_code, const char* system_massage, uint32_t param1, uint32_t param2)
 {
-	printf(ANSI_LIGHTGREEN "LunaRTOS" ANSI_RESET " -- " ANSI_RED "FATAL SYSTEM ERROR " ANSI_RESET " -- %.3f: %s", (static_cast<double>(this->_ms)/1000.0), system_massage);
+	printf(ANSI_LIGHTGREEN "LunaOS" ANSI_RESET " -- " ANSI_RED "FATAL SYSTEM ERROR " ANSI_RESET " -- %.3f: %s", (static_cast<double>(this->_ms)/1000.0), system_massage);
 	printf("System halted.");
 	
 }//*/
@@ -331,7 +358,7 @@ void nsLunaPLC::cLuna::handleSystemMessage(
      * explicitly support terminal formatting.
      */
 	 printf("\n"
-	     ANSI_LIGHTGREEN "LunaRTOS" ANSI_RESET
+	     ANSI_LIGHTGREEN "LunaOS" ANSI_RESET
 	     " -- %s%s%s"
 	     " -- %.3f s\n"
 	     "code=0x%08lX"
@@ -379,4 +406,58 @@ bool nsLunaPLC::cLuna::confirmRunningFirmwareImage()
 
 #endif
 	return true;
+}
+
+void nsLunaPLC::cLuna::reportDeSABError(
+    nsDeSAB::ecDeSABSeverity severity,
+    nsDeSAB::ecDeSABError error,
+    uint32_t detail) noexcept
+{
+    ecSystemMessageCode code = ecSystemMessageCode::desab_transport_frame_error_warning;
+    switch (error)
+    {
+        case nsDeSAB::ecDeSABError::received_nack:
+            code = ecSystemMessageCode::desab_received_nack_warning; break;
+        case nsDeSAB::ecDeSABError::delivery_failed:
+            code = ecSystemMessageCode::desab_delivery_failed_error; break;
+        case nsDeSAB::ecDeSABError::control_tx_exhausted:
+            code = ecSystemMessageCode::desab_control_tx_exhausted_warning; break;
+        case nsDeSAB::ecDeSABError::tx_pool_exhausted:
+            code = ecSystemMessageCode::desab_tx_pool_exhausted_warning; break;
+        case nsDeSAB::ecDeSABError::service_overflow:
+            code = ecSystemMessageCode::desab_service_overflow_warning; break;
+        case nsDeSAB::ecDeSABError::profile_unsupported:
+            code = ecSystemMessageCode::desab_profile_unsupported_error; break;
+        case nsDeSAB::ecDeSABError::hop_limit:
+            code = ecSystemMessageCode::desab_hop_limit_error; break;
+        case nsDeSAB::ecDeSABError::malformed_control:
+            code = ecSystemMessageCode::desab_malformed_control_error; break;
+        case nsDeSAB::ecDeSABError::unexpected_response:
+            code = ecSystemMessageCode::desab_unexpected_response_warning; break;
+        case nsDeSAB::ecDeSABError::route_submission:
+            code = ecSystemMessageCode::desab_route_submission_error; break;
+        case nsDeSAB::ecDeSABError::ingress_route_mismatch:
+            code = ecSystemMessageCode::desab_ingress_route_mismatch_warning; break;
+        case nsDeSAB::ecDeSABError::oversize_frame:
+            code = ecSystemMessageCode::desab_oversize_frame_warning; break;
+        case nsDeSAB::ecDeSABError::uart_line_error:
+            code = ecSystemMessageCode::desab_uart_line_error_warning; break;
+        case nsDeSAB::ecDeSABError::uart_rx_overrun:
+            code = ecSystemMessageCode::desab_uart_rx_overrun_fatal; break;
+        case nsDeSAB::ecDeSABError::transport_rx_overflow:
+            code = ecSystemMessageCode::desab_transport_rx_overflow_fatal; break;
+        case nsDeSAB::ecDeSABError::transport_frame_error:
+            code = ecSystemMessageCode::desab_transport_frame_error_warning; break;
+    }
+    (void)severity;
+    this->handleSystemMessage(code, "DeSAB communication event",
+                              static_cast<int>(error), static_cast<int>(detail));
+}
+
+void nsLunaPLC::cLuna::latchUartRxOverrunFromIrq(uint16_t hardware_instance) noexcept
+{
+    this->irq_fatal_detail_.store(hardware_instance, std::memory_order_relaxed);
+    this->irq_fatal_code_.store(
+        static_cast<uint32_t>(ecSystemMessageCode::desab_uart_rx_overrun_fatal),
+        std::memory_order_release);
 }

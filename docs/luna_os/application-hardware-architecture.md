@@ -165,6 +165,12 @@ Rules:
   devices;
 - no setup-local borrowed buffer may become a runtime dependency.
 
+Registered receive services, scheduler callbacks and other non-owning runtime
+targets likewise have system lifetime. They are directly or indirectly owned by
+the static/superglobal `cApp`, `cLuna` or another object with the same lifetime.
+The embedded RUN/FATAL model does not perform ordinary C++ teardown. Host tests
+that destroy fixtures must first stop all scheduler and callback activity.
+
 ---
 
 ## 8. Setup-time allocation and sealing

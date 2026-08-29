@@ -49,7 +49,7 @@
                     <external />
                 </core>
                 <core id="C4_M4F" desc="MCU/CPU bridge" zephyr-cluster="m4">
-                    <architecture>Cortex-M7</architecture>
+                    <architecture>Cortex-M4</architecture>
                     <fpu>true</fpu>
                     <software type="firmware" build-management="luna">LunaPLC</software>
                 </core>

@@ -65,6 +65,22 @@ transport owns no complete-packet queue.
 The booked UART and its registry storage must outlive the transport device.
 Booking and ownership are fixed before `cLunaNet::up()`.
 
+### Current rule: console separation
+
+Only UART instances used exclusively by Luna protocol users are represented and
+booked as Registry-owned `cUART` objects. A UART selected as Zephyr console/log
+backend is already platform-owned and must not also be exclusively booked as a
+Luna `cUART`. The current sensor's interactive calibration diagnostics use the
+Zephyr console UART directly; both participating DeSAB links use separate,
+Registry-owned and exclusively booked UART instances.
+
+**Reason:** installing the Luna IRQ callback on an already active console while
+claiming exclusive booking would create two operational owners and permit
+interleaved TX semantics outside the booking contract.
+
+**Future direction:** a dedicated diagnostic device/console adapter may be
+published through the Registry when its sharing and booking contract is defined.
+
 ---
 
 ## 3. `cUART` contract
@@ -94,14 +110,57 @@ the condition.
 
 ## 4. Transport RX buffer
 
-`cDeSAB_UART_Device` owns bounded storage for incomplete and queued decoded
-transport-frame data across 1-kHz cycles. Only this layer knows START, END,
-ABORT, masking and parser synchronization.
+The RX storage levels are distinct:
 
-The current sizing target is approximately 2.5 maximum transport frames. The
-exact capacity and whether its configured formula is expressed in encoded or
-decoded bytes must be defined in the target configuration before implementation
-is finalized. It is not a permanent wire constant.
+```text
+UART hardware FIFO
+    -> small cUART RX byte ring
+    -> cDeSAB_UART_Device transport buffer/parser state
+    -> one complete decoded frame
+    -> cLunaNet RX working cPackage
+```
+
+`cUART` buffers only IRQ/hardware timing. Partial frames live exclusively in
+`cDeSAB_UART_Device`; the RX working packet is not touched until a complete
+frame is available.
+
+`cDeSAB_UART_Device` owns bounded storage for one incomplete decoded transport
+frame across 1-kHz cycles. Complete frames are dispatched synchronously and are
+not queued. Multiple wire frames arriving between cycles remain as bytes in the
+bounded `cUART` RX ring and are drained in order. Only the transport layer knows
+START, END, ABORT, masking and parser synchronization.
+
+The current pragmatic decoded-frame sizing rule starts with
+`MAX_DESAB_PAYLOAD`, adds the 19-byte packet header and four-byte CRC, then adds
+approximately 25 percent malformed/oversize headroom. UART framing and escape
+expansion are streamed and therefore do not enlarge this decoded buffer.
+Inter-tick and multiple-frame capacity belongs to the generic UART byte ring.
+The configured constant must state unambiguously whether it counts encoded
+wire bytes, decoded packet bytes or frame slots. It is supplied only through
+the authoritative configuration boundary in
+[Stack and Network Architecture](stack-architecture.md).
+
+### Current rule: byte capacities
+
+`LUNA_DESAB_TRANSPORT_DECODED_FRAME_BYTES` counts decoded bytes between START
+and END, including the packet-layer header, payload and CRC. It is 80 bytes on
+the current production targets. The generic UART RX and TX rings each contain
+128 storage bytes (127 usable entries with the current SPSC representation).
+At 115200 baud this gives approximately 11 ms of byte-level decoupling.
+
+**Reason:** the maximum V1 packet is 63 decoded bytes. The transport allocation
+therefore has explicit malformed/oversize headroom, while the UART ring—not a
+queue of complete packet objects—absorbs normal inter-tick bursts.
+
+**Future direction:** derive these sizes from generated link configuration and
+measured worst-case scheduler latency when additional peers, faster links or
+larger packet profiles are introduced.
+
+The transport is not required to buffer a complete theoretical worst-case
+escape expansion because encoding and decoding are streamed. A decoded frame
+that exceeds configured capacity is handled as oversize. A future higher-rate
+or less controlled transport profile must revisit the ring and frame sizing
+formula rather than silently enlarge runtime storage.
 
 No partial frame occupies `cLunaNet`'s RX working packet.
 
@@ -113,7 +172,7 @@ Transport devices are not independent scheduler entries.
 
 ```text
 Luna 1-kHz FastTrack
-    -> DeSAB stack/network manager
+    -> central DeSAB network container
         -> cLunaNet
             -> active cDeSAB_UART_Device instances
 ```
@@ -122,7 +181,8 @@ One bounded device-processing call advances both directions:
 
 ### RX
 
-1. drain an explicitly bounded number of available `cUART` RX bytes;
+1. drain available `cUART` RX bytes deterministically within the configured
+   bounded buffers;
 2. advance the persistent transport parser;
 3. retain an incomplete frame inside the transport;
 4. deliver a complete decoded byte sequence to the packet layer;
@@ -140,22 +200,25 @@ One bounded device-processing call advances both directions:
 A tick boundary has no wire meaning. Parser and encoder state persist across
 ticks.
 
-> **TODO(LunaPLC):** Configure and enforce maximum UART bytes/frames processed per
-device and tick. The initial approximately 100-kbaud link and substantially
-faster MCU provide margin; faster links or many devices require explicit WCET
-accounting.
+Version 1 introduces no artificially small per-tick byte quota that could stay
+below the maximum input rate. General WCET/scheduler monitoring remains the
+future direction defined by
+[Stack and Network Architecture](stack-architecture.md).
 
 ---
 
 ## 6. UART transport markers
 
-The current markers are:
+The canonical markers and data escapes are:
 
 ```text
-A5 A1    START
-A5 A5    escaped literal A5
-A5 AA    END
 A5 A0    ABORT
+A5 A1    START
+A5 A2    escaped original AA
+A5 A3    escaped original 55
+A5 A4    escaped original 0F
+A5 A5    escaped original A5
+A5 AA    END
 ```
 
 They exist only on the UART transport and never appear in the canonical raw
@@ -203,23 +266,14 @@ This reduces electrically unfavourable common binary patterns such as long
 sequences of `0x00` or `0xFF`. It is not a complete line code and does not try
 to optimize every possible transition pattern.
 
-The original packet bytes requiring special transport handling are:
+The original packet bytes `AA`, `55`, `0F` and `A5` use their complete two-byte
+escape representations from the table above. Escape bytes are not XOR-masked a
+second time.
 
-```text
-A5
-AA
-55
-0F
-```
-
-`A5` uses the existing escaped-literal sequence `A5 A5`. The three additional
-escape-code assignments for original `AA`, `55` and `0F` remain deliberately
-open and must not be invented by implementation code.
-
-> **TODO(LunaPLC):** Assign canonical, non-conflicting escape codes for original
-AA, 55 and 0F before independent endpoints rely on interoperability. Current
-development can update both ends together; deployed endpoints make later code
-changes compatibility-breaking.
+The mapping is reversible and collision-free: an ordinary XOR result could be
+`A5` only for original byte `0F`, which is escaped. Consequently no ordinary
+encoded byte can introduce a control prefix, and the second-byte assignments
+for ABORT, START, four data escapes and END are unique.
 
 ---
 
@@ -230,7 +284,8 @@ a malformed transport stream:
 
 ```text
 discard frame
-increment frame_error
+increment oversize_frame and the authoritative frame-error diagnostics
+raise Luna WARNING
 enter discard/wait-for-START state
 resynchronize on the next START
 ```
@@ -238,9 +293,17 @@ resynchronize on the next START
 This is not automatically a local realtime FATAL because no required local
 byte-consumption deadline has necessarily been missed.
 
-A complete CRC-valid packet that exceeds the configured shared SPS packet size
-is different: a known peer is using incompatible firmware/project
-configuration. The packet layer reports that fatal configuration error.
+No larger capture buffer is allocated to finish or CRC-validate the oversized
+frame. Repeated oversize/frame errors are evaluated later by the common device
+health policy; one event is not FATAL.
+
+This path assumes every received byte was consumed. Loss caused by a UART FIFO,
+`cUART` ring or transport ring overflow remains the separate FATAL realtime
+invariant violation defined below.
+
+The oversize detector is the sole event source. It may update both the specific
+`oversize_frame` counter and a documented aggregate `frame_error` counter at
+that same site; other layers must not recount the event.
 
 Partial, malformed or untrusted data is never delivered upward.
 
@@ -276,14 +339,26 @@ Thresholds, time windows and recovery rules remain future diagnostics work.
 ### Hardware/FIFO/software RX overrun
 
 UART hardware/FIFO overrun, `cUART` RX-ring overflow or loss of already accepted
-transport bytes is always FATAL. It means Luna failed to consume the deliberately
-low-bandwidth configured input within its realtime contract.
+transport bytes is always FATAL. It means Luna failed to consume the
+deliberately bounded configured input within its realtime contract.
+
+`cUART` is the authoritative detector and counter for UART/FIFO/ring overrun.
+Its IRQ path increments the atomic counter and latches only the preallocated
+fatal code/detail. `cDeSAB_UART_Device` mirrors that counter into transport
+diagnostics but does not report the same fatal event a second time. A
+transport-owned accepted-byte overflow uses the analogous transport-owned
+counter and fatal hook.
 
 ### Broken/stuck line and severe hardware failure
 
 The transport records/reports the condition through the central Luna error
 policy. Current runtime has no hotplug/disconnect recovery. Machine-specific
 escalation is project policy.
+
+> **TODO(LunaPLC):** Define bounded disconnect detection, reconnect/reset,
+parser reinitialization and health recovery before a transport may return from
+a broken/stuck-line state during RUN. The current static wired SPS assumes no
+hotplug and escalates severe hardware failure through the central error policy.
 
 A fatal path never waits for a NACK or diagnostic transmission.
 
@@ -324,6 +399,7 @@ layer, including at least:
 - ACK, NACK, timeout and retry attributed by `cLunaNet`;
 - CRC errors attributed by the packet layer;
 - `frame_error`;
+- `oversize_frame`;
 - `aborted_frame`;
 - `resync_event`;
 - UART hardware/line errors;
@@ -377,3 +453,5 @@ for satisfying this realtime assumption.
 11. Every damaged frame is prevented from reaching the packet/network layer.
 12. Transport devices are processed only through their owning network.
 13. Diagnostic counters are monotonic and do not hide overload.
+14. The canonical escape table is wire-compatible protocol and must not be
+    changed without an explicit compatibility revision.

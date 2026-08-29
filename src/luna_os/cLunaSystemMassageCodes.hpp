@@ -267,7 +267,29 @@ namespace nsLunaPLC
 	    // A significant realtime clock jump was detected. Timestamped data around
 	    // this event may need special handling.
 
-	    realtime_clock_invalid_error = 0x00005033u,
+		realtime_clock_invalid_error = 0x00005033u,
+
+		/* 0x00006000 .. 0x00006FFF: DeSAB/network/transport. */
+		desab_received_nack_warning = 0x00006002u,
+		desab_delivery_failed_error = 0x00006013u,
+		desab_control_tx_exhausted_warning = 0x00006022u,
+		desab_tx_pool_exhausted_warning = 0x00006032u,
+		desab_service_overflow_warning = 0x00006042u,
+		desab_profile_unsupported_error = 0x00006053u,
+		desab_hop_limit_error = 0x00006063u,
+		desab_malformed_control_error = 0x00006073u,
+		desab_unexpected_response_warning = 0x00006082u,
+		desab_route_submission_error = 0x00006093u,
+		desab_ingress_route_mismatch_warning = 0x000060A2u,
+		desab_oversize_frame_warning = 0x000060B2u,
+		desab_uart_line_error_warning = 0x000060C2u,
+		desab_uart_rx_overrun_fatal = 0x000060D5u,
+		desab_transport_rx_overflow_fatal = 0x000060E4u,
+		desab_transport_frame_error_warning = 0x000060F2u,
+		desab_setup_fatal = 0x00006104u,
+		desab_unknown_peer_info = 0x00006110u,
+		// Reserved for explicit operator reporting; current receive admission uses
+		// the authoritative unknown_source counter without per-frame log output.
 	    // The realtime clock value was invalid. The system continues using its
 	    // monotonic uptime source, but absolute timestamps are unreliable.
 

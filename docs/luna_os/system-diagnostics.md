@@ -1,6 +1,6 @@
 # LunaPLC System Diagnostics Architecture
 
-Status: canonical diagnostics direction
+Status: canonical diagnostics architecture
 Scope: ownership of diagnostic events and counters, future health evaluation
 and streaming system reports.
 
@@ -29,23 +29,44 @@ Rules:
 Counter wraparound must be handled by snapshot-difference logic rather than by
 periodically resetting runtime counters.
 
+The current communication model provides at least the stable event concepts:
+
+```text
+transmitted, received, ack, nack, timeout, retry
+frame_error, crc_error, oversize_frame
+tx_bytes, rx_bytes, aborted_frame, resync_event
+uart_hw_error, uart_rx_overrun, transport_rx_overflow
+control_tx_exhausted, ingress_route_mismatch
+```
+
+Concrete C++ member spelling may follow repository conventions, but no listed
+event may disappear or be silently merged with a semantically different event.
+
 ---
 
 ## 2. DeSAB network diagnostics
 
 Each `cLunaNet` owns or aggregates monotonic counters for at least:
 
-- packets transmitted;
-- packets received;
-- ACK received/generated as applicable;
-- NACK received/generated as applicable;
-- timeout;
-- retry;
-- TX-pool reservation failure/full events;
+- packets transmitted and received;
+- valid ACK received;
+- valid NACK received;
+- timeout and retry;
+- TX-pool reservation/full events and control-TX exhaustion;
 - TX-pool current use and high-water mark;
 - unknown-source discard;
 - service acceptance failure;
-- route/transport submission failure.
+- route/transport submission failure;
+- incompatible V1 profile and hop-limit rejection;
+- unexpected/late or malformed ACK/NACK;
+- ingress/route mismatch.
+
+Generated ACK/NACK may use separate directional counters; they must not be
+folded ambiguously into the canonical received `ack`/`nack` transaction
+counters. A successfully transmitted network packet is counted at confirmed
+physical transport completion. A received network packet is counted only after
+complete packet-layer structural/CRC validation; later admission rejection has
+its own reason counter.
 
 ACK, NACK, timeout and retry are network-layer events even when they are also
 attributed to the selected ingress/egress device for diagnosis.
@@ -71,6 +92,7 @@ For UART it additionally includes:
 - TX/RX bytes;
 - TX/RX frames;
 - frame errors;
+- oversize frames;
 - aborted frames;
 - resynchronization events;
 - UART hardware/line errors;
@@ -83,6 +105,19 @@ detects the event. The packet layer still owns CRC validation, and `cLunaNet`
 still owns ACK/NACK/timeout/retry. Ingress/egress metadata allows those layers
 to attribute the event to the device record without moving protocol logic into
 the device.
+
+The authoritative detection points are:
+
+| Event | Authoritative detecting/counting layer |
+|---|---|
+| raw `tx_bytes` / `rx_bytes`, UART hardware error/overrun | `cUART` |
+| frame, abort, resync, oversize, transport overflow | `cDeSAB_UART_Device` |
+| CRC error | packet layer, optionally attributed to ingress device |
+| profile/hop/source/route/service admission | `cLunaNet` |
+| ACK, NACK, timeout, retry, control-TX exhaustion | `cLunaNet` |
+
+An aggregate view references or snapshots these authoritative counters. It does
+not increment another copy when the same event crosses a layer boundary.
 
 ---
 
@@ -99,10 +134,11 @@ WARNING
 MALFUNCTION/BAD
 ```
 
-> **TODO(LunaPLC):** Define per-event thresholds, time windows and escalation rules
-for automatic device health. Monotonic counters and immediate hard-error paths
-are sufficient for initial diagnosis; automatic classification is required
-when operators or SPS logic consume health states.
+> **TODO(LunaPLC):** Define per-event thresholds, time windows, cooldown and
+escalation rules for automatic device/network health, including repeated frame,
+CRC, oversize and `control_tx_exhausted` events. Monotonic counters and
+immediate hard-error paths are sufficient for initial diagnosis; automatic
+classification is required when operators or SPS logic consume health states.
 
 > **TODO(LunaPLC):** Define decay/recovery and BAD-to-GOOD transitions before health
 can recover automatically. The current version avoids claiming recovery from

@@ -1,101 +1,118 @@
-/* 
- * File:   cUart.h
- * Author: skoda
- *
- * Created on 1. Juni 2023, 12:44
- */
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
 
-#ifndef CUART_H
-#define	CUART_H
-
-//#include "../../Tools/tools.h"
 #include "luna_os/core/cBuffer.tpp"
-#include <zephyr/kernel.h> 
+#include "luna_os/core/cLunaNamespace/cLunaNamespaceTypes.hpp"
+#include "luna_os/driver/device/vUARTByteChannel.hpp"
 
-/**
- * @class cUART_Bus
- */
-class cUART_Bus;
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+
+struct device;
+
+namespace nsLunaPLC::nsCommunicationBuffer
+{
+enum class ecUARTResult : uint8_t
+{
+    ok = 0,
+    invalid_argument,
+    not_ready,
+    already_booked,
+    allocation_failed,
+    configuration_failed,
+    buffer_full,
+};
+
+struct sUARTBooking
+{
+    uint32_t baud_rate = 115200U;
+    std::size_t rx_ring_size = 128U;
+    std::size_t tx_ring_size = 128U;
+};
+
+class vUARTFatalLatch
+{
+public:
+    virtual ~vUARTFatalLatch() = default;
+    /** IRQ-safe: implementation may only store preallocated atomic state. */
+    virtual void latchUartRxOverrunFromIrq(uint16_t hardware_instance) noexcept = 0;
+};
+
+/** Registry-owned generic Zephyr UART representation and exclusive booking. */
+class cUART final : public vUARTByteChannel
+{
+public:
+    cUART(const struct device* zephyr_device, uint16_t hardware_instance) noexcept;
+    ~cUART() noexcept override;
+    cUART(const cUART&) = delete;
+    cUART& operator=(const cUART&) = delete;
+
+    [[nodiscard]] ecUARTResult book(
+        const sUARTBooking& booking,
+        vUARTFatalLatch* fatal_latch = nullptr) noexcept;
+    [[nodiscard]] bool isBooked() const noexcept override
+    { return booked_.load(std::memory_order_acquire); }
+    [[nodiscard]] uint16_t hardwareInstance() const noexcept { return hardware_instance_; }
+    [[nodiscard]] std::size_t rxAvailable() const noexcept override
+    { return rx_.get_used_size(); }
+    [[nodiscard]] bool readByte(uint8_t& byte) noexcept override { return rx_.pop(byte); }
+    [[nodiscard]] std::size_t txAvailable() const noexcept override
+    { return tx_.get_free_size(); }
+    [[nodiscard]] bool writeByte(uint8_t byte) noexcept override;
+    [[nodiscard]] ecUARTResult write(const uint8_t* data, std::size_t size) noexcept;
+    [[nodiscard]] ecUARTResult printf(
+        char* conversion_buffer,
+        std::size_t conversion_capacity,
+        const char* format,
+        ...) noexcept;
+    [[nodiscard]] ecUARTResult writeHex(const void* object, std::size_t size) noexcept;
+    template<typename T>
+    [[nodiscard]] ecUARTResult sendHex(const T& value) noexcept
+    { return writeHex(&value, sizeof(value)); }
+    [[nodiscard]] bool pop_char(char* value) noexcept
+    {
+        if (value == nullptr) { return false; }
+        uint8_t byte = 0U;
+        if (!readByte(byte)) { return false; }
+        *value = static_cast<char>(byte);
+        return true;
+    }
+    void kickTx() noexcept override;
+    [[nodiscard]] bool physicalTxComplete() noexcept override;
+    [[nodiscard]] sUARTDiagnostics diagnosticsSnapshot() const noexcept override;
+
+private:
+    static void irqCallback(const struct device* device, void* context) noexcept;
+    void onIrq() noexcept;
+    void handleRxIrq() noexcept;
+    void handleTxIrq() noexcept;
+    void latchOverrun() noexcept;
+
+    const struct device* device_ = nullptr;
+    const uint16_t hardware_instance_;
+    cBuffer<uint8_t> rx_{};
+    cBuffer<uint8_t> tx_{};
+    uint8_t* rx_storage_ = nullptr;
+    uint8_t* tx_storage_ = nullptr;
+    vUARTFatalLatch* fatal_latch_ = nullptr;
+    std::atomic<bool> booked_{false};
+    std::atomic<bool> tx_active_{false};
+    std::atomic<bool> tx_pending_valid_{false};
+    uint8_t tx_pending_byte_ = 0U;
+    std::atomic<uint32_t> tx_bytes_{0U};
+    std::atomic<uint32_t> rx_bytes_{0U};
+    std::atomic<uint32_t> hardware_errors_{0U};
+    std::atomic<uint32_t> line_errors_{0U};
+    std::atomic<uint32_t> rx_overruns_{0U};
+};
+} // namespace nsLunaPLC::nsCommunicationBuffer
 
 namespace nsLunaPLC
 {
-	
-	namespace nsCommunicationBuffer
-	{
-		enum class ecPrintFError: uint8_t
-		{
-			noErr,
-			conBufferRunout,
-			txBufferRunout,
-			txDeviceNotReady,
-		};
-		
-	
-		class cUART
-		{
-			private:
-				cBuffer<uint8_t>		rx;
-				cBuffer<uint8_t>		tx;
-				
-				const struct device		*zephyre_uart_dev = nullptr;
-				
-				static void 			 irqCallback(const struct device* dev, void* user_data);
-				
-				void 					 onIrq();
-
-				void 					 handleTxIrq();
-
-				void 					 handleRxIrq();
-
-				ecPrintFError 			 sendHex(const void* object, size_t lenth);
-
-			public:
-				bool 					 setup(const struct device* _zephyre_uart_dev, uint8_t *rx_buffer, uint16_t size_rx_buffer, uint8_t *tx_buffer, uint16_t size_tx_buffer);
-				
-				/**
-				 * Kicks the UART backend to continue pending data transfer.
-				 *
-				 * This function is intended to wake up or restart interrupt-driven transfer
-				 * processing after data has been added to the software buffers. In the current
-				 * implementation this mainly means enabling the TX interrupt when the transmit
-				 * ring buffer contains pending data.
-				 *
-				 * The actual data transfer is performed inside the UART interrupt callback.
-				 * This function does not write directly to the hardware FIFO. It only ensures
-				 * that the backend gets a chance to continue transmission.
-				 *
-				 * It is safe to call this function periodically, for example from a 1 ms task,
-				 * or directly after writing data into the TX buffer. Calling it while no data is
-				 * pending should have no side effects.
-				 */
-				void					 kick();
-			
-				ecPrintFError			 printf(char* buffer,  uint16_t buffer_size, const char* text, ...);
-				
-				ecPrintFError	 		 send_char(char buffer);
-
-				/**
-				 * Holt ein empfangenes ASCII-Zeichen aus dem RX-FIFO.
-				 *
-				 * @param ascii  Zeiger auf das Ziel, in das das gepoppte Zeichen
-				 *               geschrieben wird. Ist der Puffer leer, wird *ascii
-				 *               nicht veraendert.
-				 *
-				 * @return Anzahl der nach diesem pop() noch im RX-Puffer
-				 *         verbleibenden Zeichen (0 = Puffer leer).
-				 */
-				bool				 	 pop_char(char* ascii);
-				
-				uint16_t				 rx_resived_bytes() const;
-
-				void 					 sendBinary(uint8_t payload, uint16_t lenght);
-				
-				ecPrintFError			 sendHex(const float t_float) { return this->sendHex(static_cast<const void*>(&t_float), sizeof(t_float)); };
-				ecPrintFError			 sendHex(const uint32_t t_uint32) { return this->sendHex(static_cast<const void*>(&t_uint32), sizeof(t_uint32)); };
-				ecPrintFError			 sendHex(const uint64_t t_uint64) { return this->sendHex(static_cast<const void*>(&t_uint64), sizeof(t_uint64)); };
-		};
-	};
-
-}
-
-#endif	/* CUART_H */
+template<> struct sLunaNamespaceObjectTraits<nsCommunicationBuffer::cUART>
+{
+    static constexpr bool supported = true;
+    static const sLunaNamespaceObjectTypeInfo& typeInfo() noexcept;
+};
+} // namespace nsLunaPLC

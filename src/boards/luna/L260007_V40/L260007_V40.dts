@@ -24,7 +24,7 @@
 
     aliases
     {
-        lunartos-1khztimer      = &ctimer0;
+        lunaplc-1khztimer       = &ctimer0;
         lunartos-statusled      = &led_status_0;
 
         thermo-shdn             = &thermo_shdn_gpio;

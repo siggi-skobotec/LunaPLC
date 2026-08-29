@@ -16,7 +16,6 @@
 
 #include "luna_os/app/cINA351.hpp"
 #include "luna_os/core/cTaskManager.hpp"
-#include "luna_os/driver/zephyr/cUart.hpp"
 
 #include "luna_os/SPS/Device/Input/cADC.h"
 
@@ -49,15 +48,12 @@ class cSPS: public cvCycleCallback
 	
 	cLuna *luna;
 
-	uint32_t cycels;
+	uint32_t cycels = 0U;
 	
 //	nsSPS::cADC_MCU_Channel *adc_thermocouple = nullptr;
 	nsSPS::cADC_MCU_Channel *adc_system_voltage = nullptr;
 	
 //	nsSPS::cI2C_TMP117 		*tmp117 = nullptr;
-	
-	nsLunaPLC::nsCommunicationBuffer::cUART  uart_debug;
-	nsLunaPLC::nsCommunicationBuffer::cUART  uart_desab;
 	
 //	const device* eeprom = DEVICE_DT_GET(DT_ALIAS(eeprom_0));
 
@@ -96,14 +92,6 @@ class cSPS: public cvCycleCallback
 	    return fret;
     }	//*/
 	
-	static const uint16_t uart_buffer_size_debug_rx = 64;
-	static const uint16_t uart_buffer_size_debug_tx = 1024;
-	
-	uint8_t		uart_debug_rx_buffer[cSPS::uart_buffer_size_debug_rx];
-	uint8_t		uart_debug_tx_buffer[cSPS::uart_buffer_size_debug_tx];
-	uint8_t		uart_desab_rx_buffer[cSPS::uart_buffer_size_debug_rx];
-	uint8_t		uart_desab_tx_buffer[cSPS::uart_buffer_size_debug_tx];
-
 //	const struct gpio_dt_spec thermo_shdn    	= GPIO_DT_SPEC_GET(DT_ALIAS(thermo_shdn), gpios);
 //	const struct gpio_dt_spec thermo_cal     	= GPIO_DT_SPEC_GET(DT_ALIAS(thermo_cal),  gpios);
 //	const struct gpio_dt_spec thermo_gs      	= GPIO_DT_SPEC_GET(DT_ALIAS(thermo_gs),   gpios);
@@ -112,7 +100,6 @@ class cSPS: public cvCycleCallback
 
 //	const struct device *i2c				 	= DEVICE_DT_GET(DT_NODELABEL(lpi2c2));
 
-	const struct device 			*luna_uart0_debug_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_debug_uart0));
 //	const struct device 			*luna_uart2_DeSAB_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_desab_uart2));
 
 	const struct gpio_dt_spec 		 led_status 			= GPIO_DT_SPEC_GET(DT_ALIAS(led_status), gpios);		
@@ -136,9 +123,6 @@ public:
 		
 //		this->tmp117  				= new nsSPS::cI2C_TMP117(i2c, 0x48, 1000);
 		
-		this->uart_debug.setup(luna_uart0_debug_dev, this->uart_debug_rx_buffer, uart_buffer_size_debug_rx, this->uart_debug_tx_buffer, cSPS::uart_buffer_size_debug_tx);
-//		this->uart_desab.setup(luna_uart2_DeSAB_dev, this->uart_desab_rx_buffer, uart_buffer_size_debug_rx, this->uart_desab_tx_buffer, cSPS::uart_buffer_size_debug_tx);
-
 /*		if (!gpio_is_ready_dt(&this->thermo_shdn))
 		{
 		    LOG_ERR("GPIO Treiber ist nicht bereit");
@@ -229,5 +213,3 @@ int main()
 	{
 	}
 }
-
-
