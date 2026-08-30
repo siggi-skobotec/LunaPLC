@@ -5,6 +5,7 @@
  *      Author: skoda
  */
 
+#include <atomic>
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
@@ -18,6 +19,7 @@
 #include <zephyr/drivers/eeprom.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/sys/ring_buffer.h>
+#include <zephyr/dfu/mcuboot.h>
 
 #include "luna_os/app/cINA351.hpp"
 #include "luna_os/core/cTaskManager.hpp"
@@ -45,7 +47,7 @@ BUILD_ASSERT(DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, io_channels),
 
 using namespace nsLunaPLC;
 #define LUNA_ID "L260007_V40"
-#define FIRMWARE_VER 004
+#define FIRMWARE_VER 006
 
 class cSPS: public cvCycleCallback
 {
@@ -54,11 +56,17 @@ class cSPS: public cvCycleCallback
 	cLuna *luna;
 
 	uint32_t cycels = 0U;
+	bool boot_image_confirmed = false;
 	
 	nsSPS::cADC_MCU_Channel *adc_thermocouple = nullptr;
 	nsSPS::cADC_MCU_Channel *adc_system_voltage = nullptr;
 	
 	nsSPS::cI2C_TMP117 		*tmp117 = nullptr;
+
+	static constexpr uint32_t debug_uart_rx_buffer_size = 64U;
+	uint8_t debug_uart_rx_buffer[debug_uart_rx_buffer_size] = {};
+	struct ring_buf debug_uart_rx_ring = {};
+	std::atomic<uint32_t> debug_uart_rx_dropped{0U};
 
 	static constexpr uint32_t data_uart_tx_buffer_size = 1024U;
 	uint8_t data_uart_tx_buffer[data_uart_tx_buffer_size] = {};
@@ -127,6 +135,126 @@ class cSPS: public cvCycleCallback
 	const struct device *luna_uart0_debug_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_debug_uart0));
 	const struct device *luna_uart2_data_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_desab_uart2));
 	const struct device *luna_1khz_timer = DEVICE_DT_GET(DT_ALIAS(lunaplc_1khztimer));
+
+	static void debugUartIrqCallback(const struct device *dev, void *user_data)
+	{
+		cSPS *self = static_cast<cSPS *>(user_data);
+		if (self != nullptr)
+		{
+			self->handleDebugUartIrq(dev);
+		}
+	}
+
+	void handleDebugUartIrq(const struct device *dev)
+	{
+		(void)uart_err_check(dev);
+		(void)uart_irq_update(dev);
+
+		while (uart_irq_is_pending(dev) && uart_irq_rx_ready(dev))
+		{
+			uint8_t received[16] = {};
+			const int count = uart_fifo_read(dev, received, sizeof(received));
+			if (count <= 0)
+			{
+				break;
+			}
+
+			const uint32_t stored = ring_buf_put(
+			    &this->debug_uart_rx_ring,
+			    received,
+			    static_cast<uint32_t>(count));
+			if (stored < static_cast<uint32_t>(count))
+			{
+				this->debug_uart_rx_dropped.fetch_add(
+				    static_cast<uint32_t>(count) - stored,
+				    std::memory_order_relaxed);
+			}
+		}
+	}
+
+	bool setupDebugUart()
+	{
+		if (!device_is_ready(this->luna_uart0_debug_dev))
+		{
+			return false;
+		}
+
+		ring_buf_init(&this->debug_uart_rx_ring,
+		              debug_uart_rx_buffer_size,
+		              this->debug_uart_rx_buffer);
+
+		if (uart_irq_callback_user_data_set(
+		        this->luna_uart0_debug_dev, &cSPS::debugUartIrqCallback, this) != 0)
+		{
+			return false;
+		}
+
+		uart_irq_rx_enable(this->luna_uart0_debug_dev);
+		return true;
+	}
+
+	void processDebugUartInput()
+	{
+		uint8_t received[16] = {};
+		bool received_any = false;
+		uint32_t count = 0U;
+
+		while ((count = ring_buf_get(
+		            &this->debug_uart_rx_ring, received, sizeof(received))) > 0U)
+		{
+			if (!received_any)
+			{
+				printk("UART_Incoming\n\r");
+				received_any = true;
+			}
+
+			for (uint32_t index = 0U; index < count; ++index)
+			{
+				switch (static_cast<char>(received[index]))
+				{
+					case 'x':
+						this->messverstaerker.cal += 0.5f;
+						break;
+					case 'y':
+						this->messverstaerker.cal -= 0.5f;
+						break;
+					case 's':
+					{
+						const int err = eeprom_write(
+						    this->eeprom, 0, &this->messverstaerker.cal,
+						    sizeof(this->messverstaerker.cal));
+						printk("-+*+- Store: %i -+*+-\n\r", err);
+						break;
+					}
+					case 'l':
+					{
+						const int err = eeprom_read(
+						    this->eeprom, 0, &this->messverstaerker.cal,
+						    sizeof(this->messverstaerker.cal));
+						printk("----- Load: %i -----\n\r", err);
+						break;
+					}
+					default:
+						break;
+				}
+			}
+		}
+
+		const uint32_t dropped = this->debug_uart_rx_dropped.exchange(
+		    0U, std::memory_order_relaxed);
+		if (dropped > 0U)
+		{
+			printk("Debug UART RX overflow: %u byte(s) lost\n\r", dropped);
+		}
+
+		if (received_any)
+		{
+			char calibration[16] = {};
+			writeFloatDecimal(calibration, sizeof(calibration),
+			                  this->messverstaerker.cal, 2);
+			printk("Calibration: %s\n\r", calibration);
+		}
+	}
 
 	static void dataUartIrqCallback(const struct device *dev, void *user_data)
 	{
@@ -271,6 +399,13 @@ public:
 			return;
 		}
 
+		if (!this->setupDebugUart())
+		{
+			LOG_ERR("Debug UART RX setup failed");
+			k_oops();
+			return;
+		}
+
 		if (!this->setupDataUart())
 		{
 			LOG_ERR("Data UART setup failed");
@@ -312,7 +447,24 @@ public:
 	{
 		if(cycle_slot == ecTaskQueue::processing)
 		{
+			/* Reaching the first cyclic processing pass proves that board setup,
+			 * LunaOS setup and the 1-kHz scheduler have all started. Image
+			 * acceptance is project policy and therefore stays out of LunaOS.
+			 */
+			if (!this->boot_image_confirmed)
+			{
+				if (!boot_is_img_confirmed() && boot_write_img_confirmed() != 0)
+				{
+					LOG_ERR("MCUboot image confirmation failed");
+					k_oops();
+					return;
+				}
+				this->boot_image_confirmed = true;
+				LOG_INF("MCUboot image confirmed");
+			}
+
 			this->messverstaerker.tick();
+			this->processDebugUartInput();
 			
 			this->cycels++;
 			if(!(this->cycels % 100))
@@ -387,36 +539,6 @@ public:
 				(void)this->dataUartSendHex(result);
 
 				this->cycels = 0;
-				
-				unsigned char received = 0U;
-				if (uart_poll_in(this->luna_uart0_debug_dev, &received) == 0)
-				{
-					printk("UART_Incoming\n\r");
-					do
-					{
-						const char c = static_cast<char>(received);
-						if(c == 'x')
-						{
-							this->messverstaerker.cal += 0.5f;
-						}
-						if(c == 'y')
-						{
-							this->messverstaerker.cal -= 0.5f;
-						}
-						if(c == 's')
-						{
-							int err = eeprom_write(this->eeprom, 0, &this->messverstaerker.cal, sizeof(this->messverstaerker.cal));							
-							printk("-+*+- Store: %i -+*+-\n\r", err);
-						}
-						if(c == 'l')
-						{
-							int err = eeprom_read(eeprom, 0, &this->messverstaerker.cal, sizeof(this->messverstaerker.cal));							
-							printk("----- Load: %i -----\n\r", err);
-						}
-					} while (uart_poll_in(this->luna_uart0_debug_dev, &received) == 0);
-					writeFloatDecimal(buffer1, smbs, this->messverstaerker.cal, 2);
-					printk("Calibration: %s\n\r", buffer1);
-				}
 			}//if
 		}//if
 	}//void

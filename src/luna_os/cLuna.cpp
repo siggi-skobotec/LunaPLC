@@ -14,10 +14,6 @@
 #include <zephyr/toolchain.h>
 #include <zephyr/sys/__assert.h>
 
-#if defined(CONFIG_MCUBOOT_IMG_MANAGER)
-#include <zephyr/dfu/mcuboot.h>
-#endif
-
 //#include "core/cTimer1kHz.hpp"
 #include "cLuna.hpp" 
 //#include "luna_os/core/USBService.hpp"
@@ -379,34 +375,6 @@ void nsLunaPLC::cLuna::handleSystemMessage(
 	 this->handleSystemMessageAction(message_code);
 }
 
-
-bool nsLunaPLC::cLuna::confirmRunningFirmwareImage()
-{
-#if defined(CONFIG_MCUBOOT_IMG_MANAGER)
-	if(boot_is_img_confirmed())
- 	{
- 		return true;
- 	}
-
- 	const int ret = boot_write_img_confirmed();
- 	if(ret != 0)
- 	{
- 		printk("MCUboot image confirm failed: %d\n", ret);
- 		return false;
- 	}
-
- 	printk("MCUboot image confirmed\n");
-#else
-
-	    /*
-	     * Standalone firmware without MCUboot:
-	     * there is no image trailer and nothing to confirm.
-	     */
-	    LOG_DBG("MCUboot image confirmation not required");
-
-#endif
-	return true;
-}
 
 void nsLunaPLC::cLuna::reportDeSABError(
     nsDeSAB::ecDeSABSeverity severity,

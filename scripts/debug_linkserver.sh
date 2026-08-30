@@ -11,7 +11,7 @@ MCUX_BIN="/usr/local/mcuxpressoide-25.6.136/ide/tools/bin"
 LINKSERVER="${LINKSERVER:-/usr/local/LinkServer/LinkServer}"
 GDB="${MCUX_BIN}/arm-none-eabi-gdb"
 
-TARGET_ELF="${1:-build/C0_M7F/zephyr/zephyr.elf}"
+TARGET_ELF="${1:-build/zephyr/zephyr.elf}"
 LOGFILE="${LOGFILE:-/tmp/luna_linkserver.log}"
 
 MCU="${MCU:-MCXE31B}"

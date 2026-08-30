@@ -107,20 +107,73 @@ Aktuell vorgesehen:
 
 Weitere Peripherie wird schrittweise ergänzt.
 
+## Bootmodell
+
+Das Board verwendet MCUboot als separates Zephyr-Sysbuild-Image. Der Resetvektor
+des MCXA156 liegt in der Bootpartition ab Adresse `0x00000000`. MCUboot prüft
+das signierte Image in Slot 0 und übergibt danach mit seinem standardmäßigen
+Cortex-M-Chainload an dessen Vektortabelle.
+
+Flashlayout des 1-MiB-Flash:
+
+```text
+0x00000000..0x0000FFFF  MCUboot       64 KiB
+0x00010000..0x00087FFF  image-0      480 KiB
+0x00088000..0x000FFFFF  image-1      480 KiB
+```
+
+Alle Grenzen sind am 8-KiB-Löschsektor des MCXA156 ausgerichtet. Der aktuelle
+Zephyr-Standardmodus `swap using offset` benötigt keine Scratchpartition. Slot
+0 und Slot 1 sind bewusst gleich groß; diese von MCUboot unterstützte Variante
+hält das Layout einfach und lässt für beide Images dieselbe Nutzkapazität.
+
+Die Anwendung wird mit MCUboot-Header signiert. Im kombinierten Image liegt der
+Header am Beginn von Slot 0; die Anwendungsvektortabelle folgt am durch
+`CONFIG_ROM_START_OFFSET` festgelegten Offset. Die Anwendung bestätigt ein
+Testimage in ihrem ersten zyklischen Verarbeitungslauf. Diese Projektpolicy ist
+in `app.cpp` implementiert und nicht im generischen Luna-Core.
+
+### Bootdiagnose und Status
+
+UART0 ist im Bootloader die normale Zephyr-Konsole und das unmittelbare
+Zephyr-Log-Backend mit 115200 Baud. MCUboot verwendet seine regulären
+Debug-Logs. Damit sind unter anderem Zephyr-/MCUboot-Banner, Start,
+Imageprüfung, Swap-Entscheidung, Imageversion, Chainload-Adresse und Fehler über
+den Standardpfad sichtbar. Der vollständige LPUART-Treiber einschließlich
+Interruptunterstützung ist vorhanden; Shell, USB und MCUboot Serial Recovery
+sind nicht aktiviert. Serial Recovery wird nicht parallel auf denselben UART
+gelegt, weil dieses Protokoll und die Textkonsole den Eingang sonst gleichzeitig
+besitzen würden.
+
+Der Statusausgang P3_0 wird über MCUBoots vorgesehenen Action-Hook gesteuert:
+
+```text
+Reset bis MCUboot-Startup       LOW (GPIO noch nicht übernommen)
+Imageprüfung oder Update        HIGH
+gültiges Image / vor Chainload  LOW
+kein Image oder Bootfehler      HIGH, dauerhaft
+```
+
+Nach dem Standard-Chainload besitzt der Bootloader weder UART0 noch den
+Statusausgang weiter; beide können von der Anwendung neu initialisiert werden.
+
+Die Anwendung und MCUboot verwenden gemeinsam den projektlokalen RSA-2048-
+Development-Key unter `src/apps/L260007_V40/MCXA156_0/C0_M33F/keys/`.
+Sysbuild übergibt den privaten Schlüssel an Zephyrs regulären imgtool-Schritt;
+MCUboot erzeugt daraus `autogen-pubkey.c` und bettet ausschließlich die
+öffentlichen Verifikationsdaten ein. Der private Schlüssel liegt für dieses
+Labor-/Entwicklungsprojekt bewusst als normale Projektdatei vor. Ein späterer
+Produktionsschlüssel kann ohne Änderung des Bootlayouts ersetzt werden.
+
+## Verifikation
+
+Nach Änderungen an Bootloader, Layout oder Signing sind ein vollständiger
+Sysbuild-Flash und ein Reset ab Adresse `0x00000000` zu prüfen. Ein Debugger-
+Start direkt an der Anwendung verifiziert den Bootpfad nicht. Der aktuelle Pfad
+wurde auf dem Board über Resetvektor, MCUboot-`main`, Anwendungs-`main`, Setup
+und ersten SPS-Zyklus verfolgt.
+
 ## TODO
-
-### Hardwaretest
-
-Die Board-Beschreibung kompiliert, muss aber noch auf echter Hardware geprüft werden.
-
-Zu testen:
-
-- UART0-Ausgabe
-- UART0-Empfang
-- GPIO-LED
-- Taktkonfiguration
-- Bootverhalten
-- später: zusätzliche LPUARTs für DeSAB
 
 ### Zusätzliche UARTs
 
@@ -160,13 +213,16 @@ Die zusätzlichen UART-Nodes sollten im SoC-Devicetree standardmäßig `disabled
 
 ## Build-Hinweis
 
-Beispiel für einen Clean Build:
+Das vollständige, ab Reset bootfähige Image wird aus dem Workspace gebaut:
 
-    west build \
-      -p always \
-      -b L260007 \
-      src/apps/L260007/MCX_A156/M33_C0 \
-      -d build/L260007_MCX_A156_M33_C0
+```text
+./luna.py build L260007_V40 MCXA156_0 full
+./luna.py flash
+```
+
+Ein Build des einzelnen Cores erzeugt nur das signierte Anwendungsimage für
+Slot 0; er enthält nicht die Bootpartition und ist deshalb kein vollständiges
+Factory-/Erstflash-Image.
 
 ## Status
 
@@ -175,8 +231,9 @@ Aktueller Stand:
 - Board wird von Zephyr erkannt
 - Konfiguration wird verarbeitet
 - Build läuft durch
-- UART0-Konsole ist beschrieben
+- UART0 ist in MCUboot und Anwendung jeweils über deren eigene Zephyr-
+  Konfiguration beschrieben und wird beim Chainload vollständig übergeben
 - Status-LED ist beschrieben
 - zusätzliche UART-Nodes sind vorbereitet
-
-Die tatsächliche Funktion muss im nächsten Schritt auf echter Hardware geprüft werden.
+- MCUboot wird als separates Sysbuild-Image mit normaler UART0-Konsole und
+  Zephyr-/MCUboot-Logging erzeugt
