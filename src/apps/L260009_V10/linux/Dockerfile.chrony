@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+
+FROM alpine:3.22
+
+RUN apk add --no-cache chrony
+
+COPY l260009-chrony.conf /etc/chrony/chrony.conf
+
+EXPOSE 123/udp
+
+# -x is an intentional ownership boundary: systemd-timesyncd or the RTC owns
+# the host clock.  This process only distributes CLOCK_REALTIME to the SPS LAN
+# and consequently does not need CAP_SYS_TIME.
+ENTRYPOINT ["/usr/sbin/chronyd"]
+CMD ["-x", "-d", "-f", "/etc/chrony/chrony.conf"]

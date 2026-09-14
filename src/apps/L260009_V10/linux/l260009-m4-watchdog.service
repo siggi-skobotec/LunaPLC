@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+[Unit]
+Description=Luna M4 progress supervisor (board reboot on failed recovery)
+After=l260009-m4.service
+Wants=l260009-m4.service
+StartLimitIntervalSec=0
+FailureAction=reboot-force
+
+[Service]
+Type=notify
+NotifyAccess=main
+ExecStart=/usr/libexec/l260009/l260009-m4-watchdog-start
+WatchdogSec=90s
+TimeoutStartSec=20s
+TimeoutStopSec=5s
+Restart=no
+StateDirectory=luna-watchdog
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -143,8 +143,12 @@ A CRC-invalid packet is silently discarded and never NACKed.
 Every received NACK:
 
 - increments the NACK counter;
-- raises at least a Luna WARNING with a specific DeSAB error code;
+- raises at least a Luna WARNING with a specific DeSAB error code by default;
 - may be escalated by reason and network/project policy.
+
+For a network explicitly configured to aggregate expected peer
+unavailability, `NACK(BUFFER_OVERFLOW)` remains counter-visible but does not
+emit one warning per retry. All other NACK reasons retain their normal report.
 
 An unknown but structurally valid reason still rejects the transaction, is
 diagnosed as unknown and is not automatically retried. Malformed ACK/NACK
@@ -165,8 +169,10 @@ later completion callback.
 Without ACK, delivery is best effort. Loss is permitted for replaceable cyclic
 state such as temperatures or status values.
 
-With ACK, the network must obtain acknowledged storage acceptance or raise the
-defined SPS/network error. The network owns:
+With ACK, the network must obtain acknowledged storage acceptance or record the
+defined final delivery failure. Unless the network explicitly aggregates
+expected peer unavailability, that failure also enters the SPS/network error
+path. The network owns:
 
 - package ID assignment;
 - ACK/NACK correlation;
@@ -201,9 +207,16 @@ The following are not automatically retried:
 - `FIREWALL_REJECTED`;
 - unknown/invalid NACK reason.
 
-After the retry limit, `cLunaNet` reports a network/SPS delivery ERROR through
-the Luna error path. Project policy owns any broader escalation; the sending
-service receives no asynchronous completion.
+After the retry limit, `cLunaNet` always records a final application-delivery
+failure and releases the slot. The default operational-error policy also
+reports a network/SPS delivery ERROR through the Luna error path. A configured
+network carrying replaceable cyclic state may instead aggregate expected peer
+unavailability: final delivery failures, application-TX pool exhaustion and
+`NACK(BUFFER_OVERFLOW)` remain counted but do not emit one Luna message per
+packet. The target application must then publish an explicit bounded link-health
+state. Malformed traffic, incompatible rejection reasons and transport
+integrity failures are never hidden by this policy. The sending service
+receives no asynchronous completion.
 
 ---
 

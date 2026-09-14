@@ -28,6 +28,12 @@
 #include "luna_os/SPS/Device/Input/cI2C_TMP117.h"
 
 #include "common/tools.h"
+#include "cThermocoupleMonitor.hpp"
+#include "cFirmwareUpdate.hpp"
+#include "luna_os/driver/zephyr/USBService.hpp"
+#include "config/luna_project_ids.hpp"
+#include "luna_os/driver/zephyr/cLunaLogBackend.hpp"
+#include "luna_os/cLunaFatal.hpp"
 
 #include "zephyr/logging/log.h"
 LOG_MODULE_REGISTER(LunaOS_app, LOG_LEVEL_DBG);
@@ -47,7 +53,8 @@ BUILD_ASSERT(DT_NODE_HAS_PROP(ZEPHYR_USER_NODE, io_channels),
 
 using namespace nsLunaPLC;
 #define LUNA_ID "L260007_V40"
-#define FIRMWARE_VER 006
+#define FIRMWARE_VER 14
+#define DATA_FORMAT_VER 6
 
 class cSPS: public cvCycleCallback
 {
@@ -63,10 +70,10 @@ class cSPS: public cvCycleCallback
 	
 	nsSPS::cI2C_TMP117 		*tmp117 = nullptr;
 
-	static constexpr uint32_t debug_uart_rx_buffer_size = 64U;
-	uint8_t debug_uart_rx_buffer[debug_uart_rx_buffer_size] = {};
-	struct ring_buf debug_uart_rx_ring = {};
-	std::atomic<uint32_t> debug_uart_rx_dropped{0U};
+	nsCommunicationBuffer::cUART* uart_debug = nullptr;
+	nsThermocouple::Monitor monitor;
+	uint32_t last_sample_second = 0;
+	uint64_t last_adc_ms = 0, last_observed_adc_ms = 0;
 
 	static constexpr uint32_t data_uart_tx_buffer_size = 1024U;
 	uint8_t data_uart_tx_buffer[data_uart_tx_buffer_size] = {};
@@ -136,124 +143,42 @@ class cSPS: public cvCycleCallback
 	const struct device *luna_uart2_data_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_desab_uart2));
 	const struct device *luna_1khz_timer = DEVICE_DT_GET(DT_ALIAS(lunaplc_1khztimer));
 
-	static void debugUartIrqCallback(const struct device *dev, void *user_data)
-	{
-		cSPS *self = static_cast<cSPS *>(user_data);
-		if (self != nullptr)
-		{
-			self->handleDebugUartIrq(dev);
-		}
-	}
-
-	void handleDebugUartIrq(const struct device *dev)
-	{
-		(void)uart_err_check(dev);
-		(void)uart_irq_update(dev);
-
-		while (uart_irq_is_pending(dev) && uart_irq_rx_ready(dev))
-		{
-			uint8_t received[16] = {};
-			const int count = uart_fifo_read(dev, received, sizeof(received));
-			if (count <= 0)
-			{
-				break;
-			}
-
-			const uint32_t stored = ring_buf_put(
-			    &this->debug_uart_rx_ring,
-			    received,
-			    static_cast<uint32_t>(count));
-			if (stored < static_cast<uint32_t>(count))
-			{
-				this->debug_uart_rx_dropped.fetch_add(
-				    static_cast<uint32_t>(count) - stored,
-				    std::memory_order_relaxed);
-			}
-		}
-	}
-
 	bool setupDebugUart()
 	{
-		if (!device_is_ready(this->luna_uart0_debug_dev))
-		{
-			return false;
-		}
-
-		ring_buf_init(&this->debug_uart_rx_ring,
-		              debug_uart_rx_buffer_size,
-		              this->debug_uart_rx_buffer);
-
-		if (uart_irq_callback_user_data_set(
-		        this->luna_uart0_debug_dev, &cSPS::debugUartIrqCallback, this) != 0)
-		{
-			return false;
-		}
-
-		uart_irq_rx_enable(this->luna_uart0_debug_dev);
-		return true;
-	}
-
-	void processDebugUartInput()
-	{
-		uint8_t received[16] = {};
-		bool received_any = false;
-		uint32_t count = 0U;
-
-		while ((count = ring_buf_get(
-		            &this->debug_uart_rx_ring, received, sizeof(received))) > 0U)
-		{
-			if (!received_any)
-			{
-				printk("UART_Incoming\n\r");
-				received_any = true;
-			}
-
-			for (uint32_t index = 0U; index < count; ++index)
-			{
-				switch (static_cast<char>(received[index]))
-				{
-					case 'x':
-						this->messverstaerker.cal += 0.5f;
-						break;
-					case 'y':
-						this->messverstaerker.cal -= 0.5f;
-						break;
-					case 's':
-					{
-						const int err = eeprom_write(
-						    this->eeprom, 0, &this->messverstaerker.cal,
-						    sizeof(this->messverstaerker.cal));
-						printk("-+*+- Store: %i -+*+-\n\r", err);
-						break;
-					}
-					case 'l':
-					{
-						const int err = eeprom_read(
-						    this->eeprom, 0, &this->messverstaerker.cal,
-						    sizeof(this->messverstaerker.cal));
-						printk("----- Load: %i -----\n\r", err);
-						break;
-					}
-					default:
-						break;
-				}
-			}
-		}
-
-		const uint32_t dropped = this->debug_uart_rx_dropped.exchange(
-		    0U, std::memory_order_relaxed);
-		if (dropped > 0U)
-		{
-			printk("Debug UART RX overflow: %u byte(s) lost\n\r", dropped);
-		}
-
-		if (received_any)
-		{
-			char calibration[16] = {};
-			writeFloatDecimal(calibration, sizeof(calibration),
-			                  this->messverstaerker.cal, 2);
-			printk("Calibration: %s\n\r", calibration);
-		}
+		using namespace nsMonitor;
+		const auto registration = luna->registerDevice(
+		    "/dev/uart/0", uart_debug, luna_uart0_debug_dev, 0U);
+		if (!registration.succeeded() ||
+		    uart_debug->book({115200U, 1024U, 4096U, true}, nullptr) !=
+		        nsCommunicationBuffer::ecUARTResult::ok) return false;
+		sLunaMonitorSystemSetup setup{};
+		setup.identity = {nsLunaProjectIdentity::l260007_sensor, LUNA_ID,
+                          __DATE__ " " __TIME__, "0.1.1+14"};
+		setup.memory_provider = [](void*) noexcept -> sLunaMonitorMemorySnapshot {
+			const auto ram = platformMcu().heapSnapshot();
+			return {ram.valid, ram.free_bytes, ram.total_bytes};
+		};
+		setup.resource_provider = [](void*) noexcept -> sLunaMonitorResources { return {2, 1, 0}; };
+		setup.target_session_id = k_cycle_get_32() ^
+		    (retainedFatalSnapshot().boot_sequence * 0x9E3779B9U);
+		if (!setup.target_session_id) setup.target_session_id = 1;
+        if (!luna->configureMonitor(*uart_debug, {}, setup)) return false;
+#if defined(CONFIG_LUNA_USB_SERVICE)
+#if defined(CONFIG_LUNA_USB_DEBUG)
+        static nsCommunicationBuffer::cUART usb_debug(DEVICE_DT_GET(DT_ALIAS(luna_debug_usb_uart0)), 3U);
+        if (usb_debug.book({115200U, 1024U, 4096U, true}, nullptr) !=
+                nsCommunicationBuffer::ecUARTResult::ok ||
+            !luna->configureMonitorPeer(usb_debug, setup)) return false;
+#endif
+#if defined(CONFIG_LUNA_USB_UPDATE)
+        if (!setupFirmwareUpdate(*luna)) return false;
+#endif
+        if (!setupUSBService()) return false;
+#endif
+		return
+		    monitor.setup(luna->monitorManager(), eeprom, messverstaerker.cal) &&
+		    luna->registerMonitorService(monitor) == ecLunaMonitorRegistrationResult::ok &&
+		    nsLogging::attach(luna->monitorLoggingService(), *uart_debug);
 	}
 
 	static void dataUartIrqCallback(const struct device *dev, void *user_data)
@@ -374,9 +299,26 @@ class cSPS: public cvCycleCallback
 	}
 	
 public:
+	// Called only in Processing after setup. No new sensor telegrams or EEPROM
+	// commands are produced outside MainLoop. Existing bounded UART TX may drain.
+	bool maintainStopped() noexcept {
+		return device_is_ready(thermo_cal.port) && gpio_pin_set_dt(&thermo_cal, 0) == 0;
+	}
+	cSPS() noexcept
+		: cvCycleCallback(ecSchedulerTaskId::l260007_application)
+	{
+	}
+
 	void setup(cLuna* _luna)
 	{
 		this->luna = _luna;
+		// Arm before application device setup. Only completed Main cycles feed it.
+		if (!luna->configureWatchdog(LUNA_WATCHDOG_TIMEOUT_MS))
+		{
+			luna->handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,
+			    "MCXA156 WWDT0 setup failed", 0, 0);
+			return;
+		}
 		
 //		const struct device *luna_uart3_debug_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_debug_usb_uart0));
 		
@@ -399,13 +341,6 @@ public:
 			return;
 		}
 
-		if (!this->setupDebugUart())
-		{
-			LOG_ERR("Debug UART RX setup failed");
-			k_oops();
-			return;
-		}
-
 		if (!this->setupDataUart())
 		{
 			LOG_ERR("Data UART setup failed");
@@ -414,7 +349,7 @@ public:
 		}
 
 		this->luna->scheduleManager.config_mcu(
-		    luna_1khz_timer, nsLunaPLC::ecTimerMode::DYNAMIC_TOP);
+		    luna_1khz_timer, nsLunaPLC::ecTimerMode::PERIODIC_RELOAD);
 
 		if (!gpio_is_ready_dt(&this->thermo_shdn))
 		{
@@ -425,22 +360,16 @@ public:
 		gpio_pin_configure_dt(&this->thermo_gs, GPIO_OUTPUT_INACTIVE);
 		
 		this->messverstaerker.setup(&this->thermo_shdn, &this->thermo_cal, &this->thermo_gs, this->adc_thermocouple);
-		this->messverstaerker.set_calibration(false);
 		this->messverstaerker.set_amplification(false);
+		monitor.cal_pin = &this->thermo_cal;
 		
-		if (!device_is_ready(this->eeprom))
+		if (!this->setupDebugUart())
 		{
-			LOG_ERR("FATAl: EEPROM not ready");
-			while(true);
+			this->luna->handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,
+			    "Thermocouple monitor / EEPROM setup failed", 0, 0);
+			return;
 		}
-		
-		eeprom_read(eeprom, 0, &this->messverstaerker.cal, sizeof(this->messverstaerker.cal)); 
-		if(std::isnan(this->messverstaerker.cal) || (this->messverstaerker.cal < 0.0f) || (this->messverstaerker.cal > 2000.0f))
-		{
-			this->messverstaerker.cal = 274.0f;
-			eeprom_write(this->eeprom, 0, &this->messverstaerker.cal, sizeof(this->messverstaerker.cal));			
-			LOG_INF("Calibration Data not valid. Store default calibration Data");
-		}
+
 	}
 	
 	void onTaskManagerCycle(ecTaskQueue cycle_slot, uint32_t callback_id) override
@@ -463,83 +392,41 @@ public:
 				LOG_INF("MCUboot image confirmed");
 			}
 
+			const uint64_t now_ms = luna->ms();
+			if (adc_thermocouple->hasNewValue()) last_adc_ms = now_ms;
 			this->messverstaerker.tick();
-			this->processDebugUartInput();
-			
-			this->cycels++;
-			if(!(this->cycels % 100))
+			const uint32_t second = static_cast<uint32_t>(now_ms / 1000);
+			if (second != last_sample_second)
 			{
-				//Timer				
-				printk(" --------------------------------------- \n\r");
-				printk("%s-%i-", LUNA_ID, FIRMWARE_VER);
-				printk("Time: %is\n\r", static_cast<int>(this->luna->ms()/1000));
-				//this->uart_debug->printf(buffer, uart_buffer_size_debug_tx,"Activtime us/s: %i\n\r", this->luna->us_activ_per_second);
-				
-				const uint16_t smbs = 16;
-				char buffer1[smbs] = {};
-//				char buffer2[smbs] = {};
-				
-				//this->adc_system_voltage->getAverageString(buffer1, smbs, 1u);
-				//this->adc_system_voltage->getStringError(buffer2, smbs, 1u);
-				writeFloatDecimal(buffer1, smbs, this->adc_system_voltage->getAveragedFloatValue()*16.0f/1000.0f, 1);
-				printk("System Voltage: %s V\n\r", buffer1);
-/*				this->uart_debug->printf(buffer, buffer_size,"Send: >>");
-				this->uart_debug->printf(buffer, buffer_size,"XA");
-				this->uart_debug->sendHex(adc_system_voltage->getAveragedFloatValue());
-				this->uart_debug->printf(buffer, buffer_size,"XB");
-				this->uart_debug->sendHex(adc_system_voltage->getFloatError());
-				this->uart_debug->printf(buffer, buffer_size,"<< \n\r"); //*/
-//				this->uart_desab->printf(buffer, buffer_size,"XB");
-//				this->uart_desab->sendHex(adc_system_voltage->getFloatError()); //*/
-				
-				float result = this->typJ_uV_to_TempDiff_Fast(messverstaerker.get_value());
-				float board = this->tmp117->get_temp();
-				writeFloatDecimal(buffer1, smbs, this->messverstaerker.signal.value, 1);
-				printk("Spannung %smV \n\r", buffer1);
-				writeFloatDecimal(buffer1, smbs, this->messverstaerker.get_value()*1000.0f, 1);
-				printk("Kor. Thermospannung %suV \n\r", buffer1);
-				writeFloatDecimal(buffer1, smbs, board, 1);
-				printk("Board Temperatur: %s °C\n\r", buffer1);
-				writeFloatDecimal(buffer1, smbs, board+result, 1);
-				printk("Messpunkt Temperatur %s °C\n\r", buffer1);
-//				this->uart_debug->printf(buffer, buffer_size,"Multiplikator: %i\n\r", this->messverstaerker.gain);
-//				this->uart_debug->printf(buffer, buffer_size,"Send: >>");
-//				this->uart_debug->printf(buffer, buffer_size,"XC");
-//				this->uart_debug->sendHex(board);
-//				this->uart_debug->printf(buffer, buffer_size,"XD");
-//				this->uart_debug->sendHex(board+result);
-//				this->uart_debug->printf(buffer, buffer_size,"<< \n\r"); //*/
-
-//				this->uart_desab->printf(buffer, buffer_size,"System Voltage: %s V ± %s mV \n\r", buffer1, buffer2);
-
-//				this->adc_thermal->getAverageString(buffer1, smbs, 1u);
-//				this->adc_thermal->getStringError(buffer2, smbs, 1u);
-//				this->uart_debug->printf(buffer, buffer_size,"Thermo ADC: %s mV ± %s mV \n\r", buffer1, buffer2);
-//				this->uart_desab->printf(buffer, buffer_size,"Thermo ADC: %s mV ± %s mV \n\r", buffer1, buffer2);
-
-				//this->uart_debug->printf(buffer, buffer_size,"Temperatur: %.1f °C\n\r", this->tmp117->get_temp());
-//				this->uart_debug->printf(buffer, buffer_size,"Hilfs Temperatur: %.1f °C\n\r", this->readMcuTemperature());
-//				this->uart_debug->printf(buffer, buffer_size,"\n\r");  //*/
-//				this->uart_desab->printf(buffer, buffer_size,"System Voltage: %.1f V ± %.1f mV \n\r", this->adc_system_voltage->getAveragedFloatValue()*0.016f, this->adc_system_voltage->getFloatError()*16);
-//				this->uart_desab->printf(buffer, buffer_size,"Hilfs Temperatur: %.1f °C\n\r", this->readMcuTemperature()); //*/
-
-				/* Keep the established raw UART data format used by the receiver. */
-				(void)this->dataUartPrintf("%s-%i-", LUNA_ID, FIRMWARE_VER);
-				(void)this->dataUartPrintf("XT");
-				(void)this->dataUartSendHex(this->luna->ms());
-				(void)this->dataUartPrintf("XA");
-				(void)this->dataUartSendHex(
-				    this->adc_system_voltage->getAveragedFloatValue());
-				(void)this->dataUartPrintf("XB");
-				(void)this->dataUartSendHex(board);
-				(void)this->dataUartPrintf("XC");
-				(void)this->dataUartSendHex(
-				    this->messverstaerker.get_value() * 1000.0f);
-				(void)this->dataUartPrintf("XD");
-				(void)this->dataUartSendHex(result);
-
-				this->cycels = 0;
-			}//if
+				last_sample_second = second;
+				const float board = tmp117->get_temp();
+				const bool valid = adc_thermocouple->hasAveragedValue() &&
+				    last_adc_ms != 0 && now_ms - last_adc_ms < 1500 &&
+				    tmp117->hasFreshValue(now_ms);
+				monitor.observeVoltage(second, messverstaerker.signal.value,
+				    adc_thermocouple->hasAveragedValue() && last_adc_ms > last_observed_adc_ms && now_ms - last_adc_ms < 1500);
+				last_observed_adc_ms = last_adc_ms;
+				monitor.history.sample(second, messverstaerker.signal.value, board, valid && monitor.measurementAllowed(second));
+				if (valid && monitor.measurementAllowed(second))
+				{
+					const float voltage = messverstaerker.get_value();
+					const float result = typJ_uV_to_TempDiff_Fast(voltage);
+					// Immutable receiver contract; firmware revision is separate.
+					(void)dataUartPrintf("%s-%i-XT", LUNA_ID, DATA_FORMAT_VER);
+					(void)dataUartSendHex(now_ms);
+					(void)dataUartPrintf("XA");
+					(void)dataUartSendHex(adc_system_voltage->getAveragedFloatValue());
+					(void)dataUartPrintf("XB");
+                    // Legacy XB is the corrected cold-junction estimate.
+                    // Monitor/history above retain the actual TMP117 reading.
+                    (void)dataUartSendHex(board + monitor.temperatureOffset());
+					(void)dataUartPrintf("XC");
+					(void)dataUartSendHex(voltage * 1000.0f);
+					(void)dataUartPrintf("XD");
+					(void)dataUartSendHex(result);
+				}
+			}
+			monitor.process(second);
 		}//if
 	}//void
 };//class		 
@@ -552,12 +439,17 @@ class cLunaApp : public nsLunaPLC::cLuna
 {
 public: 
 	cSPS			sps;
+	ecShutdownResult Shutdown() noexcept override
+	{ return sps.maintainStopped() ? ecShutdownResult::complete : ecShutdownResult::failed; }
+	ecShutdownResult EmergencyStop() noexcept override { return Shutdown(); }
+	bool MaintainSafe() noexcept override { return sps.maintainStopped(); }
 
 	void board_setup() override
 	{
 		
 		this->sps.setup(this);
-		this->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::processing, &this->sps, 50, 0);
+		auto* entry = this->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::processing, &this->sps, 50, 1U);
+		if (entry != nullptr) { entry->main_program_only = true; }
 	}
 };
 
@@ -566,42 +458,7 @@ cLunaApp LunaPLC_App;
 int main()
 {
 	LunaPLC_App.start();
-	
-	__ASSERT(true, "main -> left SPS-Programm. Should never happen");
-	while (true)
-	{
-	}
+	/* Returning would silently terminate Zephyr's main thread. */
+	k_oops();
+	return 0;
 }
-/*
-uint32_t thermo_buffer;
-
-void LunaOS_board_system_loop(uint32_t ms)
-{
-	thermo.measure();
-	thermo_buffer += thermo.adc_raw;
-
-
-	if(!(ms%1000))
-	{
-		printk("internel Time: %i \n", ms);
-
-		printk("Thermobuffer: %i \n", thermo_buffer);
-
-		float raw = thermo_buffer / 1000.0f;
-
-		float u_mv_ad = (raw*2048/65536.0f);
-		printk("Adwandler: %.1f mV\n", static_cast<double>(u_mv_ad));
-
-		float e_mv = (u_mv_ad - 255.0f)/20.0f;
-		printk("Thermospannung: %.3f mV\n", static_cast<double>(e_mv));
-
-		float delta_t_c = (18.898973f * e_mv) - (0.0253502f * e_mv * e_mv);
-		
-		printk("DeltaT = %.1f °C\n", delta_t_c);
-		printk("---------------------------\n\n");
-
-		thermo_buffer = 0;
-	}
-}
-
-*/

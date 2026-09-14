@@ -149,6 +149,19 @@ driver/device/example_codec/
 
 External-device drivers should use generic interfaces whenever practical so that they remain portable between different MCUs.
 
+The implemented BTT6030-2ERA high-side-switch driver follows this placement and
+is documented in
+[`docs/luna_os/devices/btt6030-2era.md`](../../../docs/luna_os/devices/btt6030-2era.md).
+
+The immutable L260007 V6 thermocouple compatibility receiver is likewise an
+external-device driver. Its raw UART protocol, validation boundary and
+non-owning lifetime are documented in
+[`docs/luna_os/devices/l260007-v6-thermocouple-link.md`](../../../docs/luna_os/devices/l260007-v6-thermocouple-link.md).
+
+The bounded MOTORTECH NOx device and its two-sensor Zephyr CAN endpoint are
+documented in
+[`docs/luna_os/devices/motortech-nox-56-03-003.md`](../../../docs/luna_os/devices/motortech-nox-56-03-003.md).
+
 ---
 
 ## `driver/mcu/`

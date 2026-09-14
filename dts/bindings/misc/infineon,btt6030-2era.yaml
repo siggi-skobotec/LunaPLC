@@ -1,0 +1,70 @@
+# SPDX-FileCopyrightText: 2026 SkoBoTec UG
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Infineon BTT6030-2ERA dual-channel smart high-side switch represented as a
+  Devicetree-consumed LunaPLC external device. The LunaPLC driver uses Zephyr's
+  GPIO and ADC consumer APIs; this node does not create a second Zephyr device.
+
+compatible: "infineon,btt6030-2era"
+
+include: base.yaml
+
+properties:
+  input-a-gpios:
+    type: phandle-array
+    required: true
+    description: GPIO driving BTT6030 IN0 / output channel A.
+
+  input-b-gpios:
+    type: phandle-array
+    required: true
+    description: GPIO driving BTT6030 IN1 / output channel B.
+
+  diagnostic-enable-gpios:
+    type: phandle-array
+    required: true
+    description: GPIO driving the DEN diagnostic-enable input.
+
+  diagnostic-select-gpios:
+    type: phandle-array
+    required: true
+    description: GPIO driving DSEL to select channel A or B on IS.
+
+  sense-input-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      MCU pad physically connected to IS. This is separate from io-channels so
+      a target can explicitly disconnect the pad's input, output and pull
+      buffers while leaving DEN active for external laboratory observation.
+
+  io-channels:
+    type: phandle-array
+    required: true
+    description: ADC logical channel connected to the multiplexed IS signal.
+
+  sense-resistor-ohms:
+    type: int
+    required: true
+    description: Physical resistance from IS to device ground in ohms.
+
+  current-sense-ratio:
+    type: int
+    required: true
+    description: Nominal BTT6030 kILIS ratio used for approximate current.
+
+  overrange-millivolts:
+    type: int
+    required: true
+    description: IS voltage at or above which current is not interpreted.
+
+  low-load-milliamps:
+    type: int
+    required: true
+    description: Application-independent low/no-load indication threshold.
+
+  average-window-samples:
+    type: int
+    required: true
+    description: Scheduled samples in one published current-average window.

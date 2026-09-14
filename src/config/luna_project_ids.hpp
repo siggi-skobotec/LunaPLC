@@ -12,4 +12,5 @@ namespace nsLunaProjectIdentity
 {
 inline constexpr uint32_t l260007_sensor = 0x26000740U;
 inline constexpr uint32_t l260009_controller = 0x26000910U;
+inline constexpr uint32_t l260009_e31b = 0x26000911U;
 }

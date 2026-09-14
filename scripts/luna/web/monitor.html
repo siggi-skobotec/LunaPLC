@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-i18n="lunaplc_monitor"></title>
+<style>
+:root{color-scheme:dark;font:15px system-ui,sans-serif;background:#10151c;color:#e8eef5}*{box-sizing:border-box}body{margin:0}header,main{max-width:1200px;margin:auto;padding:18px}header{position:relative}h1{font-size:24px}nav{display:flex;gap:10px;flex-wrap:wrap}button{background:#233244;color:inherit;border:1px solid #526375;border-radius:6px;padding:10px;cursor:pointer}button[aria-selected=true]{border-color:#61a8ff}section{background:#18212c;border:1px solid #314052;border-radius:10px;padding:20px;margin:18px 0}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.value{font-size:23px;overflow-wrap:anywhere}dt{color:#9aabba;margin-top:14px}dd{margin:4px 0;overflow-wrap:anywhere}.green{color:#52d273}.yellow{color:#ffc857}.orange{color:#ff9747}.red{color:#ff6b6b}.unknown{color:#9aabba}pre{white-space:pre-wrap;overflow-wrap:anywhere}[hidden]{display:none!important}summary{cursor:pointer}
+/* Fixed artwork; only card backgrounds are translucent, never their text. */
+:root{--panel-bg:rgb(24 33 44 / 85%);--fade-height:1vh;
+  /* cover scales this 1672x941 image; logo occupies its upper ~15%. */
+  --logo-clear:max(7vh,15vh,8.45vw)}
+body{height:100vh;height:100dvh;overflow:hidden}
+.wallpaper{position:fixed;inset:0;background:#10151c url('/luna_background.png') center top/cover no-repeat;pointer-events:none}
+.viewport{position:fixed;inset:var(--logo-clear) 0 0;overflow:auto;scrollbar-gutter:stable;
+  padding-top:var(--fade-height);scroll-padding-top:calc(var(--fade-height) + 18px);
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 var(--fade-height));
+  mask-image:linear-gradient(to bottom,transparent,#000 var(--fade-height))}
+header,main{position:relative;box-sizing:border-box;width:100%}
+header{margin-top:0;background:var(--panel-bg);border:1px solid #314052;border-radius:10px}
+section,#system>details{background:var(--panel-bg)}
+#system>details{padding:20px;border:1px solid #314052;border-radius:10px}
+#project{display:block;min-width:0}progress{width:100%;height:14px;accent-color:#61a8ff}.metric-note{font-size:13px;color:#9aabba}
+@media(max-aspect-ratio:3/4){.wallpaper{background-size:auto 100%}}
+header{padding:14px 18px;display:grid;gap:12px}
+header h1{font-size:20px;margin:0;font-weight:500;overflow-wrap:anywhere}
+header.expert-mode{background:rgb(100 72 126 / 92%);border-radius:10px}
+#expert-toggle{background:none;border:0;padding:0;color:#c8b3e5;text-decoration:underline;cursor:pointer;font:inherit}
+.header-metrics{display:flex;flex-wrap:wrap;gap:12px 24px;font-size:14px;font-variant-numeric:tabular-nums}
+.header-metrics span{white-space:nowrap}.header-metrics .timer{white-space:normal}
+.header-metrics .serial{font-size:12px;color:#9aabba;align-self:center;overflow-wrap:anywhere;white-space:normal}
+footer{max-width:1200px;margin:auto;padding:0 18px 18px;color:#9aabba;font-size:12px;overflow-wrap:anywhere}
+</style>
+<div class="wallpaper" role="img" data-i18n-aria-label="lunaplc_background"></div>
+<div class="viewport" role="region" data-i18n-aria-label="monitor_content" tabindex="0">
+<header><h1 id="board-identity" role="status"><span id="board-title" data-i18n="offline"></span><span id="expert-title" hidden> – <em data-i18n="expert_mode"></em></span></h1>
+<div id="header-metrics" class="header-metrics" hidden>
+<span><span data-i18n="cpu"></span>: <span id="header-cpu">—</span></span>
+<span><span data-i18n="ram"></span>: <span id="header-ram">—</span></span>
+<span class="timer"><span data-i18n="timer_scheduler"></span>: <span id="header-timing">—</span></span>
+<span id="header-serial" class="serial"></span>
+</div>
+<nav id="tabs"><button type="button" aria-selected="true" id="system-button"><span data-i18n="system"></span></button></nav></header>
+<main><div id="system">
+<div class="cards"><section><h2><span data-i18n="timer_scheduler"></span></h2><div class="value unknown" id="timing"><span data-i18n="unavailable"></span></div></section><section><h2><span data-i18n="cpu"></span></h2><div class="value" id="cpu">–</div></section><section><h2><span data-i18n="ram"></span></h2><div class="value" id="ram">–</div></section></div>
+<section><h2><span data-i18n="firmware"></span></h2><dl id="identity"></dl></section>
+<section><h2><span data-i18n="booked_interfaces"></span></h2><div id="resources"><span data-i18n="unavailable"></span></div><p><span data-i18n="controller_interface_count_not_the_number_of_connected_sensors"></span></p></section>
+<details><summary><span data-i18n="diagnostic_details_last_panic"></span></summary><pre id="details"></pre></details>
+<details id="firmware-update"><summary data-i18n="update_title"></summary><section>
+<h2 data-i18n="update_title"></h2><p data-i18n="update_description"></p>
+<p data-i18n="update_image_help"></p>
+<pre>./luna.py build L260007_V40 MCXA156_0 full
+./luna.py export-update build/C0_M33F/zephyr/zephyr.signed.bin --output thermosensor.signed.bin</pre>
+<p data-i18n="update_key_help"></p>
+<p id="update-port"></p>
+<p id="update-setup" hidden><span data-i18n="update_setup_help"></span><br><code>./luna.py monitor DEBUG_PORT --update-port SMP_PORT</code></p>
+<input id="update-file" type="file" accept=".bin" data-i18n-aria-label="update_file">
+<p id="update-expert-note" hidden data-i18n="update_expert"></p>
+<button id="update-preview" type="button" data-i18n="update_preview"></button>
+<button id="update-start" type="button" data-i18n="update_start" hidden></button>
+<p id="update-state" role="status"></p><progress id="update-progress" max="1" value="0"></progress>
+<table><thead><tr><th data-i18n="update_field"></th><th data-i18n="update_current"></th><th data-i18n="update_new"></th></tr></thead><tbody id="update-comparison"></tbody></table>
+<pre id="update-detail"></pre>
+</section></details></div><div id="project" hidden></div></main>
+<footer><p id="connection"><span data-i18n="checking_connection"></span></p><button type="button" id="expert-toggle" aria-pressed="false" data-i18n="expert_enable"></button><p id="expert-note" hidden data-i18n="expert_ui_note"></p></footer>
+</div>
+<script type="module">
+import {tr, locale, translate, message, ready} from "/i18n.js";
+import {mountUpdate} from "/firmware-update.js";
+import {isExpert, setExpert, onExpertChange} from "/expert-mode.js";
+await ready; translate(document);
+
+const $=id=>document.getElementById(id);
+$('expert-toggle').onclick=()=>setExpert(!isExpert());
+onExpertChange(active=>{
+ document.querySelector('header').classList.toggle('expert-mode',active);
+ $('expert-toggle').textContent=tr(active?'expert_disable':'expert_enable');
+ $('expert-toggle').setAttribute('aria-pressed',String(active));
+ $('expert-note').hidden=!active;
+ $('expert-title').hidden=!active||$('header-metrics').hidden;
+});
+mountUpdate();
+let projectId=null,projectCleanup=null,loadGeneration=0;
+const initialTab=location.hash.slice(1);
+const projectRoot=$('project').attachShadow({mode:'open'});
+async function selectProject(tab){$('system').hidden=true;$('project').hidden=false;for(const b of $('tabs').children)b.setAttribute('aria-selected',String(b.dataset.id===tab.id));if(projectCleanup)return;const generation=++loadGeneration;try{const response=await fetch(tab.page,{cache:'no-store'});if(!response.ok)throw Error(tr("project_view_unavailable"));const doc=new DOMParser().parseFromString(await response.text(),'text/html');const module=await import(tab.id==='l260007'?'/projects/l260007.js':'/projects/l260009.js');if(generation!==loadGeneration)return;projectRoot.replaceChildren(...[...doc.querySelectorAll('style'),...doc.querySelector('main').children].map(n=>document.importNode(n,true)));projectCleanup=module.mount(projectRoot);}catch(e){projectRoot.textContent=message(e.message);}}
+$('system-button').onclick=()=>{$('system').hidden=false;$('project').hidden=true;for(const b of $('tabs').children)b.setAttribute('aria-selected',String(b.id==='system-button'));};
+function field(label,value){const term=document.createElement('dt'),description=document.createElement('dd');term.textContent=label;description.textContent=value??tr("unavailable");$('identity').append(term,description);}
+function percentage(id,value,note){const target=$(id);target.replaceChildren();if(!Number.isFinite(value)){target.textContent=tr("unavailable_stale");return;}const text=document.createElement('div'),bar=document.createElement('progress'),detail=document.createElement('div');text.textContent=`${value.toLocaleString(locale,{minimumFractionDigits:1,maximumFractionDigits:1})} %`;bar.max=100;bar.value=Math.max(0,Math.min(100,value));bar.setAttribute('aria-label',id==='cpu'?tr("cpu_load"):tr("ram_usage"));detail.className='metric-note';detail.textContent=note;target.append(text,bar,detail);}
+function header(snapshot){
+ const online=snapshot?.connection?.state==='online',d=snapshot?.data,h=d?.heartbeat;
+ $('header-metrics').hidden=!online;
+ const key=snapshot?.project_title_key,title=key?tr(key):null;
+ $('board-title').textContent=online?((title&&title!==key)?title:d.identity?.application||tr('unavailable')):tr(snapshot?.connection?.state==='busy'?'monitor_busy':'offline');
+ $('expert-title').hidden=!online||!isExpert();
+ $('header-serial').textContent=online?tr('header_serial',{0:d.mcu?.serial_number||tr('unavailable')}):'';
+ const fresh=online&&snapshot.records.heartbeat&&!snapshot.records.heartbeat.stale;
+ const cpu=fresh&&h&&(h.flags&2)?h.cpu_average_percent:null;
+ const ram=fresh&&h&&(h.flags&4)&&h.ram_total>0?100*(1-h.ram_free/h.ram_total):null;
+ for(const [id,value] of [['header-cpu',cpu],['header-ram',ram]])$(id).textContent=Number.isFinite(value)?value.toLocaleString(locale,{minimumFractionDigits:1,maximumFractionDigits:1})+' %':'—';
+ const status=online?snapshot.timing_status:null,level=status?.level??'unknown';
+ const keys={green:'timer_ok',yellow:'timer_warning',orange:'timer_extended',red:'timer_critical',unknown:'unavailable'};
+ $('header-timing').textContent=tr(keys[level]??'unavailable');$('header-timing').className=level;
+ $('header-timing').title=online?message(status?.reason??tr('unavailable')):'';
+}
+async function refresh(){try{
+const responses=await Promise.all([fetch('/api/v1/diagnostics',{cache:'no-store'}),fetch('/api/v1/tabs',{cache:'no-store'})]);if(responses.some(r=>!r.ok))throw Error(tr("http_diagnostics_unavailable"));
+const [s,t]=await Promise.all(responses.map(r=>r.json()));const d=s.data,h=d.heartbeat,m=d.metadata;
+header(s);
+$('connection').textContent=tr("0_1_uptime_2",{0:(message(s.connection.state)),1:(message(s.connection.reason)),2:(h?Math.floor(h.uptime_ms/1000)+' s':'–')});
+const status=s.timing_status??{level:'unknown',reason:tr("timing_classification_unavailable")};$('timing').className=`value ${status.level}`;$('timing').textContent=message(status.reason);
+const fresh=s.records.heartbeat&&!s.records.heartbeat.stale;
+percentage('cpu',fresh&&h&&(h.flags&2)?h.cpu_average_percent:null,tr("peak_0",{0:(h?.cpu_peak_percent?.toLocaleString(locale)??'–')}));
+percentage('ram',fresh&&h&&(h.flags&4)&&h.ram_total>0?100*(1-h.ram_free/h.ram_total):null,tr("0_kib_free",{0:(Math.round((h?.ram_free??0)/1024))}));
+$('identity').replaceChildren();field(tr("lunaplc_version"),h?.version?.join('.'));field(tr("zephyr_version"),m?.zephyr_version);field(tr("project"),d.identity?.application);field(tr("project_id"),h?'0x'+h.application_id.toString(16):null);field(tr("firmware_version"),m?.firmware_version);field(tr("build_id"),d.identity?.build);
+$('resources').textContent=['uart','i2c','can'].map(k=>`${k.toUpperCase()}: ${m?.resources?.[k]??tr("unavailable_2")}`).join(' · ');
+if(d.mcu){field(tr("mcu"),d.mcu.name);if(d.mcu.cores){field(tr("hardware_serial_number"),d.mcu.serial_number??tr("unavailable"));field(tr("cpu_clock"),tr("0_mhz_1_core_s",{0:(d.mcu.cpu_hz/1000000),1:(d.mcu.cores)}));field(tr("ram_per_devicetree"),`${d.mcu.ram_bytes/1024} KiB`);field(tr("flash_per_devicetree"),`${d.mcu.flash_bytes/1024} KiB`);}field(tr("watchdog_feeds_errors"),`${d.mcu.feeds} / ${d.mcu.failures}`);field(tr("recovery"),d.mcu.recovery);field(tr("local_watchdog"),s.records.mcu?.stale?tr("stale_2"):d.mcu.local_watchdog_armed?tr("active_2"):d.mcu.recovery==='host_supervised'?tr("supervised_by_linux_check_host_activation_separately"):tr("not_enabled"));field(tr("ram_measurement_scope"),tr("firmware_heap_not_total_sram_usage"));}
+$('details').textContent=JSON.stringify({connection:s.connection,health:d.health,runtime:d.runtime,panic:d.panic,records:s.records},null,2);
+const tab=t.data[0]??null;
+if(projectId!==(tab?.id??null)){projectId=tab?.id??null;++loadGeneration;if(projectCleanup)projectCleanup();projectCleanup=null;projectRoot.replaceChildren();for(const button of $('tabs').querySelectorAll('[data-id]'))button.remove();$('system-button').click();if(tab){const button=document.createElement('button');button.type='button';button.textContent=message(tab.label);button.dataset.id=tab.id;button.setAttribute('aria-selected','false');button.onclick=()=>selectProject(tab);$('tabs').append(button);if(initialTab===tab.id)selectProject(tab);}}
+}catch(e){header(null);$('connection').textContent=message(e.message);$('timing').className='value unknown';$('timing').textContent=tr("connection_lost");$('cpu').textContent=$('ram').textContent=tr("unavailable_stale");}
+setTimeout(refresh,1000);}
+refresh();
+</script></html>

@@ -23,9 +23,12 @@ compile_commands.json
 *.swo
 *~
 
+# Codex (ChatGPT)
+/temp/
+
 # Werkzeuge und IDE
 /.cache/
-/.vscode/ipch/
+/.cache/
 /languageServer-log/
 **/languageServer-log/
 compile_commands.json
@@ -44,5 +47,6 @@ __pycache__/
 /secrets/
 
 # Private Signierschlüssel
+/src/apps/L260007_V40/MCXA156_0/C0_M33F/keys/l260007_v40-dev-rsa-2048.pem
 /src/config/keys/private/
 /src/config/bootloader/keys/private/

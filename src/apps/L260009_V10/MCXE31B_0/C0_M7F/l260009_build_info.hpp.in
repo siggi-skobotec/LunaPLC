@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+namespace nsL260009BuildInfo
+{
+inline constexpr char compile_timestamp[] = "@L260009_BUILD_TIMESTAMP@";
+inline constexpr char build_id[] = "@L260009_BUILD_ID@";
+}

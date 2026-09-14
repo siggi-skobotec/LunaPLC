@@ -143,7 +143,11 @@ den Standardpfad sichtbar. Der vollständige LPUART-Treiber einschließlich
 Interruptunterstützung ist vorhanden; Shell, USB und MCUboot Serial Recovery
 sind nicht aktiviert. Serial Recovery wird nicht parallel auf denselben UART
 gelegt, weil dieses Protokoll und die Textkonsole den Eingang sonst gleichzeitig
-besitzen würden.
+besitzen würden. Diese Aussage betrifft den Bootloader: Ab Anwendungsrevision
+14 stellt die laufende Firmware zwei USB-CDC-Schnittstellen für Debug und
+SMP-Update bereit. Empfang und Schreiben erfolgen nach zyklischem Shutdown in
+SAFE; der Bootloader prüft und aktiviert ausschließlich beim Neustart. Siehe
+[USB-Implementierung und Tests](../../../../docs/luna_os/monitor/usb-firmware-update.md).
 
 Der Statusausgang P3_0 wird über MCUBoots vorgesehenen Action-Hook gesteuert:
 
@@ -162,7 +166,7 @@ Development-Key unter `src/apps/L260007_V40/MCXA156_0/C0_M33F/keys/`.
 Sysbuild übergibt den privaten Schlüssel an Zephyrs regulären imgtool-Schritt;
 MCUboot erzeugt daraus `autogen-pubkey.c` und bettet ausschließlich die
 öffentlichen Verifikationsdaten ein. Der private Schlüssel liegt für dieses
-Labor-/Entwicklungsprojekt bewusst als normale Projektdatei vor. Ein späterer
+Labor-/Entwicklungsprojekt lokal am dokumentierten Pfad und wird von Git ignoriert. Ein späterer
 Produktionsschlüssel kann ohne Änderung des Bootlayouts ersetzt werden.
 
 ## Verifikation

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title data-i18n="l260009_sensors_and_can"></title>
+<style>
+:host{color-scheme:dark;--bg:#10151c;--card:var(--panel-bg,rgb(24 33 44 / 85%));--line:#314052;--text:#e8eef5;--muted:#9aabba;--good:#52d273;--warn:#ffc857;--bad:#ff6b6b;--accent:#61a8ff}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}header,main{max-width:1400px;margin:auto;padding:18px}header{display:flex;gap:24px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line)}h1{font-size:20px;margin:0}.pill{padding:5px 9px;border-radius:12px;background:var(--card)}.online,.valid{color:var(--good)}.waiting{color:var(--warn)}.fault,.stale,.disconnected{color:var(--bad)}.unknown{color:var(--muted)}section{margin:18px 0;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px}h2{font-size:16px;margin:0 0 12px}.metrics{display:flex;gap:18px;flex-wrap:wrap;color:var(--muted)}.metrics b{color:var(--text)}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}button{border:1px solid var(--line);border-radius:5px;padding:6px 9px;background:#263447;color:var(--text);cursor:pointer}button:hover{border-color:var(--accent)}button.active{background:#174e2b;border-color:var(--good)}button:disabled{opacity:.4;cursor:not-allowed}.status{min-height:20px;color:var(--muted)}.report{display:inline-block;min-width:22px;font-weight:700}.gates{white-space:nowrap;font-size:12px;line-height:1.5}code{color:#c8dbef}@media(max-width:750px){table{display:block;overflow:auto}header,main{padding:12px}}
+[hidden]{display:none!important}
+:host{display:block;min-width:0}main{padding:0;max-width:none}#can-recovery{overflow-wrap:anywhere;white-space:pre-wrap}table{overflow:visible!important}section{min-width:0} .gates{white-space:normal}
+</style>
+<main>
+  <section><h2><span data-i18n="nox_turn_on_threshold"></span></h2>
+    <form id="dewpoint-form">
+      <label for="dewpoint-temperature"><span data-i18n="global_dewpoint_30_500_c"></span></label>
+      <input id="dewpoint-temperature" type="number" min="30" max="500" step="1" required disabled>
+      <button id="dewpoint-save" type="submit" disabled><span data-i18n="save_to_eeprom"></span></button>
+    </form>
+    <div id="dewpoint-current" class="status"><span data-i18n="requesting_firmware_status"></span></div>
+    <div id="dewpoint-result" class="status" role="status"></div>
+  </section>
+  <section><h2><span data-i18n="sensor_slots_2_9"></span></h2><div class="status" id="command-status"></div>
+    <table><thead><tr><th><span data-i18n="port"></span></th><th><span data-i18n="power"></span></th><th><span data-i18n="temperature"></span></th><th><span data-i18n="can"></span></th><th><span data-i18n="nox_o2"></span></th><th><span data-i18n="report_p_h_n_o"></span></th><th><span data-i18n="dewpoint_release"></span></th></tr></thead><tbody id="sensors"></tbody></table>
+  </section>
+  <section><h2><span data-i18n="can_controllers"></span></h2><table><thead><tr><th><span data-i18n="bus"></span></th><th><span data-i18n="status"></span></th><th><span data-i18n="rx"></span></th><th><span data-i18n="drops"></span></th><th><span data-i18n="tx_drw"></span></th><th><span data-i18n="tx_errors"></span></th></tr></thead><tbody id="can"></tbody></table></section>
+  <section><h2><span data-i18n="can_discovery_recovery"></span></h2><div id="can-recovery"><span data-i18n="no_data_yet"></span></div></section>
+</main>
+</html>

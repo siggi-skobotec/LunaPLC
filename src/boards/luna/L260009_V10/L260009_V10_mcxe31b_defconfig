@@ -10,6 +10,11 @@ CONFIG_BOARD_NXP_MCXE31X_BOOT_HEADER=y
 CONFIG_GPIO=y
 CONFIG_ADC=y
 
+# One synchronous four-channel ADC1 conversion is expected to finish in only a
+# few microseconds. Bound a failed peripheral poll well below the 1 ms scheduler
+# deadline instead of accepting the generic driver's 1 ms default timeout.
+CONFIG_ADC_NXP_SAR_ADC_POLL_TIMEOUT=100
+
 ################################################################################
 # FPU
 ################################################################################
@@ -28,9 +33,9 @@ CONFIG_LPADC_TEMP40=n
 # I2C EEPROM
 ################################################################################
 
-CONFIG_I2C=n
-CONFIG_EEPROM=n
-CONFIG_EEPROM_AT24=n
+CONFIG_I2C=y
+CONFIG_EEPROM=y
+CONFIG_EEPROM_AT24=y
 
 ################################################################################
 # Timer
@@ -82,4 +87,3 @@ CONFIG_IMG_MANAGER=n
 
 CONFIG_BOOT_BANNER=y
 CONFIG_EARLY_CONSOLE=y
-

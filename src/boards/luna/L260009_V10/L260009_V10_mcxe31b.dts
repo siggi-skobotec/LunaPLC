@@ -8,7 +8,7 @@
  *   - 160 MHz Cortex-M7 core clock
  *   - UART0 console on PTB1/PTB0
  *   - four status LEDs
- *   - ADC0 prepared for external 2.048 V reference
+	 *   - ADC0/ADC1 prepared for the board's external 2.048 V reference
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -34,6 +34,7 @@
 		
 
 	 	luna-debug-uart0 = &lpuart_0;		
+		luna-desab = &lpuart_8;
 		adc0 = &adc_0;
 		
 		lunaplc-1khztimer = &pit_0_channel0;	
@@ -81,6 +82,150 @@
 			/* Global GPIO 152 = PTE24 = GPIOE high bank, bit 8. */
 			gpios = <&gpioe_h 8 GPIO_ACTIVE_LOW>;
 			label = "LED_ERROR";
+		};
+	};
+
+	/*
+	 * Eight independent legacy thermocouple transmitters are connected to the
+	 * board's ports 2..9. The THVD1420 direction inputs DE and /RE are tied on
+	 * each channel: GPIO inactive (low) disables the driver and enables the
+	 * receiver. The 100 kohm board pulldowns preserve this safe receive state
+	 * before Zephyr configures the pins.
+	 *
+	 * The local UART numbers intentionally follow the schematic/MEX mapping and
+	 * are not derived from the visible port numbers. LPUART0 remains debug and
+	 * LPUART8 remains the exclusive DeSAB link to the Verdin M4.
+	 */
+	thermocouple_links {
+		thermocouple_port2: thermocouple-port2 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_4>;
+			transceiver-direction-gpios = <&gpioa_h 5 GPIO_ACTIVE_HIGH>;
+			port-number = <2>;
+		};
+
+		thermocouple_port3: thermocouple-port3 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_2>;
+			transceiver-direction-gpios = <&gpiod_h 0 GPIO_ACTIVE_HIGH>;
+			port-number = <3>;
+		};
+
+		thermocouple_port4: thermocouple-port4 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_13>;
+			transceiver-direction-gpios = <&gpioa_h 15 GPIO_ACTIVE_HIGH>;
+			port-number = <4>;
+		};
+
+		thermocouple_port5: thermocouple-port5 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_14>;
+			transceiver-direction-gpios = <&gpioe_l 8 GPIO_ACTIVE_HIGH>;
+			port-number = <5>;
+		};
+
+		thermocouple_port6: thermocouple-port6 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_6>;
+			transceiver-direction-gpios = <&gpioc_l 0 GPIO_ACTIVE_HIGH>;
+			port-number = <6>;
+		};
+
+		thermocouple_port7: thermocouple-port7 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_15>;
+			transceiver-direction-gpios = <&gpioc_l 14 GPIO_ACTIVE_HIGH>;
+			port-number = <7>;
+		};
+
+		thermocouple_port8: thermocouple-port8 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_9>;
+			transceiver-direction-gpios = <&gpiob_h 11 GPIO_ACTIVE_HIGH>;
+			port-number = <8>;
+		};
+
+		thermocouple_port9: thermocouple-port9 {
+			compatible = "l260007-v6-thermocouple-link";
+			uart = <&lpuart_7>;
+			transceiver-direction-gpios = <&gpioc_h 5 GPIO_ACTIVE_HIGH>;
+			port-number = <9>;
+		};
+	};
+
+	/*
+	 * Four assembled BTT6030-2ERA devices provide ports 2 through 9. U29
+	 * (ports 0/1) is deliberately not fitted because its DEN and DSEL nets are
+	 * connected to the input-only PTA24/PTA25 pads.
+	 *
+	 * These nodes are hardware descriptions consumed by the concrete App. The
+	 * App owns the four driver instances; Zephyr remains owner of all GPIO and
+	 * ADC controller devices referenced here.
+	 */
+	btt6030_outputs {
+		btt6030_u33: btt6030-u33 {
+			compatible = "infineon,btt6030-2era";
+			/* Ports 2/3: PTA30, PTB4, PTD6, PTD5, PTA13/ADC1_IN1. */
+			input-a-gpios = <&gpioa_h 14 GPIO_ACTIVE_HIGH>;
+			input-b-gpios = <&gpiob_l 4 GPIO_ACTIVE_HIGH>;
+			diagnostic-enable-gpios = <&gpiod_l 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+			diagnostic-select-gpios = <&gpiod_l 5 GPIO_ACTIVE_HIGH>;
+			sense-input-gpios = <&gpioa_l 13 GPIO_ACTIVE_HIGH>;
+			io-channels = <&adc_1 0>;
+			sense-resistor-ohms = <1500>;
+			current-sense-ratio = <2240>;
+			overrange-millivolts = <2000>;
+			low-load-milliamps = <10>;
+			average-window-samples = <50>;
+		};
+
+		btt6030_u37: btt6030-u37 {
+			compatible = "infineon,btt6030-2era";
+			/* Ports 4/5: PTC15, PTB28, PTB29, PTC18, PTE0/ADC1_IN2. */
+			input-a-gpios = <&gpioc_l 15 GPIO_ACTIVE_HIGH>;
+			input-b-gpios = <&gpiob_h 12 GPIO_ACTIVE_HIGH>;
+			diagnostic-enable-gpios = <&gpiob_h 13 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+			diagnostic-select-gpios = <&gpioc_h 2 GPIO_ACTIVE_HIGH>;
+			sense-input-gpios = <&gpioe_l 0 GPIO_ACTIVE_HIGH>;
+			io-channels = <&adc_1 1>;
+			sense-resistor-ohms = <1500>;
+			current-sense-ratio = <2240>;
+			overrange-millivolts = <2000>;
+			low-load-milliamps = <10>;
+			average-window-samples = <50>;
+		};
+
+		btt6030_u41: btt6030-u41 {
+			compatible = "infineon,btt6030-2era";
+			/* Ports 6/7: PTC12, PTC30, PTA6, PTC31, PTE1/ADC1_IN3. */
+			input-a-gpios = <&gpioc_l 12 GPIO_ACTIVE_HIGH>;
+			input-b-gpios = <&gpioc_h 14 GPIO_ACTIVE_HIGH>;
+			diagnostic-enable-gpios = <&gpioa_l 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+			diagnostic-select-gpios = <&gpioc_h 15 GPIO_ACTIVE_HIGH>;
+			sense-input-gpios = <&gpioe_l 1 GPIO_ACTIVE_HIGH>;
+			io-channels = <&adc_1 2>;
+			sense-resistor-ohms = <1500>;
+			current-sense-ratio = <2240>;
+			overrange-millivolts = <2000>;
+			low-load-milliamps = <10>;
+			average-window-samples = <50>;
+		};
+
+		btt6030_u45: btt6030-u45 {
+			compatible = "infineon,btt6030-2era";
+			/* Ports 8/9: PTA17, PTD20, PTB15, PTB14, PTB16/ADC1_IN36. */
+			input-a-gpios = <&gpioa_h 1 GPIO_ACTIVE_HIGH>;
+			input-b-gpios = <&gpiod_h 4 GPIO_ACTIVE_HIGH>;
+			diagnostic-enable-gpios = <&gpiob_l 15 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+			diagnostic-select-gpios = <&gpiob_l 14 GPIO_ACTIVE_HIGH>;
+			sense-input-gpios = <&gpiob_h 0 GPIO_ACTIVE_HIGH>;
+			io-channels = <&adc_1 3>;
+			sense-resistor-ohms = <1500>;
+			current-sense-ratio = <2240>;
+			overrange-millivolts = <2000>;
+			low-load-milliamps = <10>;
+			average-window-samples = <50>;
 		};
 	};
 
@@ -218,12 +363,44 @@
 	status = "disabled";
 };
 
-/* GPIO banks used by the status LEDs. */
+/* GPIO banks used by status LEDs and the four assembled BTT6030 devices. */
 &gpioa_l {
 	status = "okay";
 };
 
+&gpioa_h {
+	status = "okay";
+};
+
+&gpiob_l {
+	status = "okay";
+};
+
+&gpiob_h {
+	status = "okay";
+};
+
+&gpioc_l {
+	status = "okay";
+};
+
+&gpioc_h {
+	status = "okay";
+};
+
+&gpiod_l {
+	status = "okay";
+};
+
+&gpiod_h {
+	status = "okay";
+};
+
 &gpioe_h {
+	status = "okay";
+};
+
+&gpioe_l {
 	status = "okay";
 };
 
@@ -232,7 +409,34 @@
  *   PTB1, package pin 94 -> LPUART0_TX
  *   PTB0, package pin 95 -> LPUART0_RX
  */
+&lpi2c_0 {
+	status = "okay";
+	clock-frequency = <100000>;
+	pinctrl-0 = <&lpi2c0_default>;
+	pinctrl-names = "default";
+	/* Below PIT realtime priority; Zephyr owns this I2C controller. */
+	interrupts = <161 3>;
+	dewpoint_eeprom: eeprom@54 {
+		compatible = "atmel,at24";
+		reg = <0x54>;
+		size = <128>;
+		pagesize = <16>;
+		address-width = <8>;
+		timeout = <5>;
+	};
+};
+
 &pinctrl {
+	lpi2c0_default: lpi2c0_default {
+		group1 {
+			/* Combine input/output mux in ONE MSCR write per bidirectional pin.
+			 * LPI2C supplies pseudo-open-drain itself (RM section 2 SIUL2). */
+			pinmux = <(PTD14_LPI2C0_SCL_O | PTD14_LPI2C0_SCL_I)>,
+			         <(PTD13_LPI2C0_SDA_O | PTD13_LPI2C0_SDA_I)>;
+			output-enable;
+			input-enable;
+		};
+	};
 	lpuart0_default: lpuart0_default {
 		group1 {
 			pinmux = <PTB1_LPUART0_TX_O>;
@@ -244,13 +448,305 @@
 			input-enable;
 		};
 	};
+
+	lpuart8_default: lpuart8_default {
+		group1 {
+			/* PTB13, package pin 116 -> LPUART8_TX -> Verdin UART4_RX. */
+			pinmux = <PTB13_LPUART8_TX_O>;
+			output-enable;
+		};
+
+		group2 {
+			/* PTB12, package pin 117 <- LPUART8_RX <- Verdin UART4_TX. */
+			pinmux = <PTB12_LPUART8_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart2_default: lpuart2_default {
+		group1 {
+			/* PTE12, package pin 29 -> port 3 transceiver DI. */
+			pinmux = <PTE12_LPUART2_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTD17, package pin 31 <- port 3 transceiver RO. */
+			pinmux = <PTD17_LPUART2_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart4_default: lpuart4_default {
+		group1 {
+			/* PTE11, package pin 9 -> port 2 transceiver DI. */
+			pinmux = <PTE11_LPUART4_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTE10, package pin 10 <- port 2 transceiver RO. */
+			pinmux = <PTE10_LPUART4_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart6_default: lpuart6_default {
+		group1 {
+			/* PTD9, package pin 63 -> port 6 transceiver DI. */
+			pinmux = <PTD9_LPUART6_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTD8, package pin 64 <- port 6 transceiver RO. */
+			pinmux = <PTD8_LPUART6_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart7_default: lpuart7_default {
+		group1 {
+			/* PTC19, package pin 84 -> port 9 transceiver DI. */
+			pinmux = <PTC19_LPUART7_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTC20, package pin 85 <- port 9 transceiver RO. */
+			pinmux = <PTC20_LPUART7_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart9_default: lpuart9_default {
+		group1 {
+			/* PTB3, package pin 74 -> port 8 transceiver DI. */
+			pinmux = <PTB3_LPUART9_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTB2, package pin 79 <- port 8 transceiver RO. */
+			pinmux = <PTB2_LPUART9_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart13_default: lpuart13_default {
+		group1 {
+			/* PTB18, package pin 42 -> port 4 transceiver DI. */
+			pinmux = <PTB18_LPUART13_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTB19, package pin 43 <- port 4 transceiver RO. */
+			pinmux = <PTB19_LPUART13_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart14_default: lpuart14_default {
+		group1 {
+			/* PTB20, package pin 44 -> port 5 transceiver DI. */
+			pinmux = <PTB20_LPUART14_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTB21, package pin 45 <- port 5 transceiver RO. */
+			pinmux = <PTB21_LPUART14_RX>;
+			input-enable;
+		};
+	};
+
+	lpuart15_default: lpuart15_default {
+		group1 {
+			/* PTB25, package pin 72 -> port 7 transceiver DI. */
+			pinmux = <PTB25_LPUART15_TX_O>;
+			output-enable;
+		};
+		group2 {
+			/* PTB26, package pin 73 <- port 7 transceiver RO. */
+			pinmux = <PTB26_LPUART15_RX>;
+			input-enable;
+		};
+	};
+
+	/* One classic 250-kbit/s CAN bus is shared by each adjacent NOx port pair.
+	 * The pin assignments are identical in the schematic, PCB netlist and the
+	 * supplied MCUXpresso .mex file. */
+	flexcan0_default: flexcan0_default {
+		group1 {
+			pinmux = <PTA27_CAN0_TX>;
+			output-enable;
+		};
+		group2 {
+			pinmux = <PTA28_CAN0_RX>;
+			input-enable;
+		};
+	};
+
+	flexcan1_default: flexcan1_default {
+		group1 {
+			pinmux = <PTB22_CAN1_TX>;
+			output-enable;
+		};
+		group2 {
+			pinmux = <PTB23_CAN1_RX>;
+			input-enable;
+		};
+	};
+
+	flexcan2_default: flexcan2_default {
+		group1 {
+			pinmux = <PTC17_CAN2_TX>;
+			output-enable;
+		};
+		group2 {
+			pinmux = <PTC16_CAN2_RX>;
+			input-enable;
+		};
+	};
+
+	flexcan3_default: flexcan3_default {
+		group1 {
+			pinmux = <PTE9_CAN3_TX>;
+			output-enable;
+		};
+		group2 {
+			pinmux = <PTD15_CAN3_RX>;
+			input-enable;
+		};
+	};
 };
 
 &lpuart_0 {
 	status = "okay";
+	interrupts = <141 1>;
 	current-speed = <115200>;
 	pinctrl-0 = <&lpuart0_default>;
 	pinctrl-names = "default";
+};
+
+&lpuart_8 {
+	status = "okay";
+	interrupts = <149 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart8_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_2 {
+	status = "okay";
+	interrupts = <143 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart2_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_4 {
+	status = "okay";
+	interrupts = <145 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart4_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_6 {
+	status = "okay";
+	interrupts = <147 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart6_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_7 {
+	status = "okay";
+	interrupts = <148 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart7_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_9 {
+	status = "okay";
+	interrupts = <150 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart9_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_13 {
+	status = "okay";
+	interrupts = <154 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart13_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_14 {
+	status = "okay";
+	interrupts = <155 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart14_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart_15 {
+	status = "okay";
+	interrupts = <156 1>;
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart15_default>;
+	pinctrl-names = "default";
+};
+
+/*
+ * Physical mapping:
+ *   FLEXCAN0 -> ports 2/3
+ *   FLEXCAN3 -> ports 4/5
+ *   FLEXCAN2 -> ports 6/7
+ *   FLEXCAN1 -> ports 8/9
+ *
+ * TJA1051T-3 transceivers are permanently enabled by their board wiring, so
+ * they are represented as passive children rather than GPIO-controlled PHYs.
+ */
+&flexcan_0 {
+	status = "okay";
+	interrupts = <109 1>, <110 1>, <111 1>, <112 1>;
+	bitrate = <250000>;
+	sample-point = <875>;
+	max-filters = <4>;
+	pinctrl-0 = <&flexcan0_default>;
+	pinctrl-names = "default";
+	can-transceiver { max-bitrate = <1000000>; };
+};
+
+&flexcan_1 {
+	status = "okay";
+	interrupts = <113 1>, <114 1>, <115 1>;
+	bitrate = <250000>;
+	sample-point = <875>;
+	max-filters = <4>;
+	pinctrl-0 = <&flexcan1_default>;
+	pinctrl-names = "default";
+	can-transceiver { max-bitrate = <1000000>; };
+};
+
+&flexcan_2 {
+	status = "okay";
+	interrupts = <116 1>, <117 1>, <118 1>;
+	bitrate = <250000>;
+	sample-point = <875>;
+	max-filters = <4>;
+	pinctrl-0 = <&flexcan2_default>;
+	pinctrl-names = "default";
+	can-transceiver { max-bitrate = <1000000>; };
+};
+
+&flexcan_3 {
+	status = "okay";
+	interrupts = <119 1>, <120 1>;
+	bitrate = <250000>;
+	sample-point = <875>;
+	max-filters = <4>;
+	pinctrl-0 = <&flexcan3_default>;
+	pinctrl-names = "default";
+	can-transceiver { max-bitrate = <1000000>; };
 };
 
 /*
@@ -268,6 +764,7 @@
  */
 &adc_0 {
 	status = "okay";
+	interrupts = <180 1>;
 	#address-cells = <1>;
 	#size-cells = <0>;
 	conv-clk-freq-div-factor = <1>;
@@ -294,6 +791,74 @@
 };
 
 /*
+ * BTT6030 IS inputs, all on ADC1:
+ *   logical 0 -> PTA13 -> ADC1_IN1  (U33, ports 2/3)
+ *   logical 1 -> PTE0  -> ADC1_IN2  (U37, ports 4/5)
+ *   logical 2 -> PTE1  -> ADC1_IN3  (U41, ports 6/7)
+ *   logical 3 -> PTB16 -> ADC1_IN36 (U45, ports 8/9)
+ *
+ * The NXP SAR binding exposes logical channel IDs 0..31 and maps each through
+ * zephyr,input-positive to the real hardware channel, including external group
+ * channel 36. Its current channel_setup() accepts only ADC_REF_VDD_1 even though
+ * this board physically uses the dedicated 2.048 V VREFH. The accepted token
+ * is therefore used as a driver compatibility value. The MCXE31B SAR uses a
+ * 14-bit internal conversion but publishes conversion data over a 15-bit code
+ * range, as required by the reference manual and the NXP Zephyr driver API.
+ * zephyr,vref-mv remains the authoritative physical reference voltage.
+ */
+&adc_1 {
+	status = "okay";
+	interrupts = <181 1>;
+	#address-cells = <1>;
+	#size-cells = <0>;
+	conv-clk-freq-div-factor = <1>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,vref-mv = <2048>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <1>;
+		zephyr,resolution = <15>;
+		zephyr,oversampling = <4>;
+	};
+
+	channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,vref-mv = <2048>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <2>;
+		zephyr,resolution = <15>;
+		zephyr,oversampling = <4>;
+	};
+
+	channel@2 {
+		reg = <2>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,vref-mv = <2048>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <3>;
+		zephyr,resolution = <15>;
+		zephyr,oversampling = <4>;
+	};
+
+	channel@3 {
+		reg = <3>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_VDD_1";
+		zephyr,vref-mv = <2048>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <36>;
+		zephyr,resolution = <15>;
+		zephyr,oversampling = <4>;
+	};
+};
+
+/*
  * LunaRTOS scheduler timer
  *
  * MCXE31B does not provide the LPC-family LPTMR/OSTIMER/CTIMER devices used
@@ -304,6 +869,8 @@
  */
 &pit_0 {
 	status = "okay";
+	/* Authoritative LunaOS clock: higher NVIC priority than UART/CAN traffic. */
+	interrupts = <96 0>;
 };
 
 &pit_0_channel0 {
@@ -317,4 +884,3 @@
 &mc_rgm {
     status = "okay";
 };
-

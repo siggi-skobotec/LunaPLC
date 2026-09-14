@@ -1,0 +1,16 @@
+[Unit]
+Description=L260009 Verdin Cortex-M4 firmware
+After=local-fs.target systemd-udev-trigger.service
+Before=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/l260009-m4-start
+ExecStop=/bin/sh -c 'test ! -e /sys/class/remoteproc/remoteproc0/state || echo stop > /sys/class/remoteproc/remoteproc0/state'
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=55s
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+set -eu
+# Generated for the exact deployed ELF, root-owned and not writable by services.
+. /etc/luna/m4-watchdog.env
+test "$(cat /sys/class/watchdog/watchdog0/state)" = active
+test "$(cat /sys/class/remoteproc/remoteproc0/firmware)" = "$REMOTEPROC_FIRMWARE"
+printf '%s  %s\n' "$FIRMWARE_SHA256" "$FIRMWARE_PATH" | sha256sum -c -
+exec "$(dirname "$0")/m4-watchdog" "$MAILBOX_PHYS"

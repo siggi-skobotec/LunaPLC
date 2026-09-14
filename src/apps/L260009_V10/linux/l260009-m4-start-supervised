@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+set -eu
+. /etc/luna/m4-watchdog.env
+remoteproc=/sys/class/remoteproc/remoteproc0
+# M4 monitor enables SoC UART2 IRQs. A Linux owner would take the same IRQ and
+# can external-abort on a clock-gated register. Refuse mismatched DT deployment.
+uart2_node=$(tr -d '\000' < /sys/firmware/devicetree/base/__symbols__/uart2)
+test "$(tr -d '\000' < "/sys/firmware/devicetree/base$uart2_node/status")" = disabled
+printf '%s  %s\n' "$FIRMWARE_SHA256" "$FIRMWARE_PATH" | sha256sum -c -
+test "$(basename "$FIRMWARE_PATH")" = "$REMOTEPROC_FIRMWARE"
+remaining=30
+while ! test -d "$remoteproc"; do
+    test "$remaining" -gt 0 || exit 1
+    sleep 1
+    remaining=$((remaining-1))
+done
+printf '%s\n' "$(dirname "$FIRMWARE_PATH")" > /sys/module/firmware_class/parameters/path
+if test "$(cat "$remoteproc/state")" = running; then
+    echo stop > "$remoteproc/state"
+fi
+printf '%s\n' "$REMOTEPROC_FIRMWARE" > "$remoteproc/firmware"
+echo start > "$remoteproc/state"
+remaining=15
+while test "$remaining" -gt 0; do
+    if test "$(cat "$remoteproc/state")" = running; then
+        for device in /dev/ttyRPMSG*; do
+            test ! -c "$device" || exit 0
+        done
+    fi
+    sleep 1
+    remaining=$((remaining-1))
+done
+echo "M4 restart produced no RPMsg endpoint" >&2
+exit 1

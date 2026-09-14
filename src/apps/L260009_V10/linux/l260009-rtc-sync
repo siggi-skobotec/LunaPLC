@@ -1,0 +1,14 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+
+set -eu
+
+# The external RTC is updated only after systemd has positively confirmed an
+# external network-time synchronization.  Offline boots therefore continue to
+# trust the battery-backed RTC and never overwrite it merely because a timer
+# expired.
+if [ "$(/usr/bin/timedatectl show -p NTPSynchronized --value)" != "yes" ]; then
+    exit 0
+fi
+
+exec /usr/sbin/hwclock --systohc --utc --rtc=/dev/rtc0

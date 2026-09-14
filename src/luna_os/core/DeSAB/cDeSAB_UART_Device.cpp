@@ -50,7 +50,13 @@ void cDeSAB_UART_Device::process(vDeSABTransportEvents& events) noexcept
 void cDeSAB_UART_Device::processRx(vDeSABTransportEvents& events) noexcept
 {
     uint8_t byte = 0U;
-    while (uart_.readByte(byte)) { consumeRxByte(byte, events); }
+    std::size_t processed = 0U;
+    while (processed < config::uart_rx_process_bytes_per_tick &&
+           uart_.readByte(byte))
+    {
+        consumeRxByte(byte, events);
+        ++processed;
+    }
 }
 
 void cDeSAB_UART_Device::appendDecoded(uint8_t byte) noexcept
@@ -182,13 +188,16 @@ bool cDeSAB_UART_Device::nextTxByte(uint8_t& byte) noexcept
 void cDeSAB_UART_Device::processTx(vDeSABTransportEvents& events) noexcept
 {
     bool wrote = false;
+    std::size_t processed = 0U;
     while (tx_packet_ != nullptr && tx_state_ != ecTxState::physical &&
-           uart_.txAvailable() != 0U)
+           uart_.txAvailable() != 0U &&
+           processed < config::uart_tx_process_bytes_per_tick)
     {
         uint8_t byte = 0U;
         if (!nextTxByte(byte)) { break; }
         if (!uart_.writeByte(byte)) { break; }
         wrote = true;
+        ++processed;
     }
     if (wrote) { uart_.kickTx(); }
     if (tx_packet_ != nullptr && tx_state_ == ecTxState::physical &&

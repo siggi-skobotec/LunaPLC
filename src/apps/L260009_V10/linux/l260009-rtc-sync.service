@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[Unit]
+Description=Copy externally synchronized system time to the L260009 RTC
+After=systemd-timesyncd.service
+ConditionPathExists=/dev/rtc0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/l260009-rtc-sync

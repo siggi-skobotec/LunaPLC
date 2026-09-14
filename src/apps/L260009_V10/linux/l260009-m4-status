@@ -1,0 +1,39 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+
+# Read-only diagnostic for the deployed L260009 M4/RPMsg data path.  It is
+# intentionally usable by the normal torizon account and never starts, stops,
+# or resets the remote processor.
+
+set -u
+
+unit=l260009-m4.service
+remoteproc=/sys/class/remoteproc/remoteproc0
+
+echo "=== L260009 M4 / RPMsg ==="
+printf "service:    enabled=%s active=%s\n" \
+	"$(systemctl is-enabled "$unit" 2>/dev/null || echo unknown)" \
+	"$(systemctl is-active "$unit" 2>/dev/null || echo unknown)"
+
+if [ -d "$remoteproc" ]; then
+	printf "remoteproc: state=%s firmware=%s name=%s\n" \
+		"$(cat "$remoteproc/state" 2>/dev/null || echo unreadable)" \
+		"$(cat "$remoteproc/firmware" 2>/dev/null || echo unreadable)" \
+		"$(cat "$remoteproc/name" 2>/dev/null || echo unreadable)"
+else
+	echo "remoteproc: missing"
+fi
+
+if ls /dev/ttyRPMSG* >/dev/null 2>&1; then
+	printf "RPMsg:     "
+	ls -1 /dev/ttyRPMSG* 2>/dev/null | tr '\n' ' '
+	echo
+else
+	echo "RPMsg:     no ttyRPMSG device"
+fi
+
+if command -v docker >/dev/null 2>&1; then
+	bridge_state=$(docker inspect -f '{{.State.Status}}' kwk-status-bridge 2>/dev/null || echo missing)
+	echo "bridge:    $bridge_state"
+fi
+

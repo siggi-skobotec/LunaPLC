@@ -29,9 +29,6 @@ void cINA351::setup(
 	//Stelle den Verstärker auf 50-fach
 	this->set_amplification(true);
 	
-	//aktiviere die Kalibrierungsmessung
-//	gpio_pin_set_dt(this->pin_cal, 1);
-//	this->calibrating = true;
 
 	this->cal = 274.0f;
 }   
@@ -51,29 +48,13 @@ void cINA351::set_amplification(bool high)
 	}
 }
 
-void cINA351::set_calibration(bool activ)
-{
-	if(activ)
-	{
-		gpio_pin_set_dt(this->pin_cal, 1);
-		this->calibrating = true;
-	}
-	else
-	{
-		gpio_pin_set_dt(this->pin_cal, 0);
-		this->cal = this->signal.value;
-		this->calibrating = false;
-	}
-}
-
 void cINA351::tick()
 {
 	if(this->analog_out->hasNewValue())	
 	{
 		this->signal = this->analog_out->get_value();
 			
-		// neue kalibration ist nötig, aktiviere kalibrierung
-		gpio_pin_set_dt(this->pin_cal, 1);
+		// The application monitor owns CAL; sampling never changes the zero.
 	}
 }
 

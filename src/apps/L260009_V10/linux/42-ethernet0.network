@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[Match]
+# Torizon 7 currently keeps the kernel name "ethernet0" and exposes "end0"
+# only as an alternative name.  Match the effective interface name so this
+# file is selected consistently after both a normal boot and module moves.
+Name=ethernet0
+
+[Network]
+Address=192.168.86.1/24
+ConfigureWithoutCarrier=yes
+DHCPServer=yes
+
+[DHCPServer]
+PoolOffset=20
+PoolSize=20
+EmitDNS=no
+
+# The isolated SPS network has no gateway in normal operation.  In particular,
+# clients must not install a default route through the Torizon module.
+EmitRouter=no
+
+# DHCP option 42 directs clients to the RTC-backed local NTP service without
+# changing their routing configuration.
+EmitNTP=yes
+NTP=192.168.86.1
+
+# Do not infer DNS, router, or NTP information from a temporary maintenance
+# uplink.  The spelling is significant with systemd-networkd.
+UplinkInterface=:none

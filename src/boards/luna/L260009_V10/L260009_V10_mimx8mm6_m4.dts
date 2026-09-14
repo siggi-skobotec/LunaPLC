@@ -30,12 +30,23 @@
 		zephyr,sram = &tcmu_sys;
 
 		/*
-		 * UART1 is output-only from the board's point of view.
-		 * Used for printk / Zephyr logging.
+		 * Verdin UART1 (SoC UART2): early console, then binary Luna Monitor.
+		 * RX/TX owned by cUART after setup; stock logging backend disabled.
 		 *
 		 * No zephyr,shell-uart!
 		 */
 		zephyr,console = &uart2;
+		zephyr,ipc_shm = &ipc_shm;
+		zephyr,ipc = &mailbox0;
+	};
+
+	ipc_shm: memory@51000000 {
+		compatible = "zephyr,memory-region", "mmio-sram";
+		/* ARMv7-M MPU regions require a power-of-two size and alignment. */
+		reg = <0x51000000 0x00800000>;
+		zephyr,memory-region = "IPC_SHM";
+		zephyr,memory-attr = <DT_MEM_ARM_MPU_RAM_NOCACHE>;
+		status = "okay";
 	};
 	
 	m4_debug_shm: memory@58000000 {
@@ -54,7 +65,7 @@
 /*
  * Verdin UART1
  *
- * M4 debug/log output only.
+ * M4 bidirectional Luna Monitor (early boot remains text).
  *
  * 115200 Baud
  * 8 data bits
@@ -127,5 +138,3 @@
 		status = "okay";
 	};
 };
-
-

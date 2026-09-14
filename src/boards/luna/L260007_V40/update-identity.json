@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "hardware_id": "L260007_V40",
+  "mcu": "MCXA156_0",
+  "core": "C0_M33F",
+  "layout": "mcxa156-64k-480k-480k-offset-v1",
+  "class_uuid": "4ea0123a-348c-5e1c-b24f-1fbac1f9e9a3",
+  "application_id": "L260007_V40",
+  "project_name": "Compact temperature sensor for exhaust systems"
+}

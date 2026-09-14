@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+
+# Compact, read-only health overview for field and rescue-console diagnosis.
+
+set -u
+
+echo "=== L260009 network ==="
+ip -br address show ethernet0 2>/dev/null || echo "ethernet0: missing"
+ip route show 2>/dev/null
+printf "networkd:  %s\n" "$(systemctl is-active systemd-networkd 2>/dev/null || echo unknown)"
+network_file=$(networkctl status ethernet0 --no-pager 2>/dev/null |
+	sed -n 's/^[[:space:]]*Network File:[[:space:]]*//p')
+echo "config:    ${network_file:-not matched}"
+
+echo "=== L260009 containers ==="
+if command -v docker >/dev/null 2>&1; then
+	docker ps --format '{{.Names}}: {{.Status}}' 2>/dev/null |
+		grep -E '^(kwk-(db|web|status-bridge)|l260009-ntp):' ||
+		echo "expected containers not running"
+else
+	echo "docker command unavailable"
+fi
+
+echo
+exec /home/torizon/m4-status.sh
+

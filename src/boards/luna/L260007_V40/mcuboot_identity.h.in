@@ -1,0 +1,6 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+#pragma once
+#define LUNA_BOOT_CLASS_UUID_BYTES @luna_cid_bytes@
+#define LUNA_BOOT_HARDWARE_ID "@luna_hardware_id@"
+#define LUNA_BOOT_MCU "@luna_mcu@"
+#define LUNA_BOOT_CORE "@luna_core@"

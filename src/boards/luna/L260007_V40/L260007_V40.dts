@@ -38,6 +38,7 @@
         mcuboot-led0             = &led_status_0;
         
         eeprom-0 = &calib_eeprom;
+        watchdog0 = &wwdt0;
 
         /*
          * CDC ACM debug UART.
@@ -319,3 +320,7 @@ zephyr_udc0: &usb
     };
 };
 //*/
+
+&wwdt0 {
+    status = "okay";
+};

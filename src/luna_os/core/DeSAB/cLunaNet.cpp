@@ -382,7 +382,7 @@ void cLunaNet::process1kHz(uint32_t now_ms) noexcept
         {
             ++diagnostics_.timeout;
             ++tx.transport->diagnosticsForOwner().timeout;
-            retryOrFinish(index, true);
+            retryOrFinish(index, true, true);
         }
     }
     for (std::size_t pass = 0U; pass < 2U; ++pass)
@@ -399,6 +399,7 @@ void cLunaNet::process1kHz(uint32_t now_ms) noexcept
             {
                 ++diagnostics_.route_submission_failure;
                 report(ecDeSABSeverity::error, ecDeSABError::route_submission);
+                if (!tx.control) { recordApplicationDelivery(false); }
                 releaseSlot(index);
             }
         }
@@ -452,6 +453,7 @@ void cLunaNet::handleControl(const cPackage& packet, vDeSABTransport& ingress) n
         {
             ++diagnostics_.ack_received;
             ++ingress.diagnosticsForOwner().ack;
+            if (!tx.control) { recordApplicationDelivery(true); }
             releaseSlot(index);
             return;
         }
@@ -459,7 +461,9 @@ void cLunaNet::handleControl(const cPackage& packet, vDeSABTransport& ingress) n
         ++ingress.diagnosticsForOwner().nack;
         const uint8_t raw_reason = packet.payloadData()[0];
         report(ecDeSABSeverity::warning, ecDeSABError::received_nack, raw_reason);
-        retryOrFinish(index, raw_reason == static_cast<uint8_t>(ecNackReason::buffer_overflow));
+        const bool peer_backpressure =
+            raw_reason == static_cast<uint8_t>(ecNackReason::buffer_overflow);
+        retryOrFinish(index, peer_backpressure, peer_backpressure);
         return;
     }
     ++diagnostics_.unexpected_response;
@@ -498,7 +502,10 @@ void cLunaNet::handleNormal(const cPackage& packet) noexcept
     queueControl(packet, &reason);
 }
 
-void cLunaNet::retryOrFinish(std::size_t slot, bool retryable) noexcept
+void cLunaNet::retryOrFinish(
+    std::size_t slot,
+    bool retryable,
+    bool expected_peer_unavailability) noexcept
 {
     sTxSlot& tx = tx_slots_[slot];
     if (retryable && tx.retries < config::max_retries)
@@ -509,13 +516,50 @@ void cLunaNet::retryOrFinish(std::size_t slot, bool retryable) noexcept
         tx.state = ecTxState::queued;
         return;
     }
-    report(ecDeSABSeverity::error, ecDeSABError::delivery_failed,
-           tx.packet.header().package_id);
+    if (!tx.control) { recordApplicationDelivery(false); }
+    if (!expected_peer_unavailability ||
+        setup_.operational_error_policy ==
+            ecDeSABOperationalErrorPolicy::report_individual)
+    {
+        report(ecDeSABSeverity::error, ecDeSABError::delivery_failed,
+               tx.packet.header().package_id);
+    }
     releaseSlot(slot);
 }
 
+void cLunaNet::recordApplicationDelivery(bool acknowledged) noexcept
+{
+    if (acknowledged)
+    {
+        ++diagnostics_.application_acknowledged;
+        if (diagnostics_.consecutive_application_acknowledged != UINT32_MAX)
+        { ++diagnostics_.consecutive_application_acknowledged; }
+        diagnostics_.consecutive_application_delivery_failed = 0U;
+        return;
+    }
+
+    ++diagnostics_.application_delivery_failed;
+    if (diagnostics_.consecutive_application_delivery_failed != UINT32_MAX)
+    { ++diagnostics_.consecutive_application_delivery_failed; }
+    diagnostics_.consecutive_application_acknowledged = 0U;
+}
+
 void cLunaNet::report(ecDeSABSeverity severity, ecDeSABError error, uint32_t detail) noexcept
-{ if (error_sink_ != nullptr) { error_sink_->reportDeSABError(severity, error, detail); } }
+{
+    if (setup_.operational_error_policy ==
+        ecDeSABOperationalErrorPolicy::aggregate_peer_unavailability)
+    {
+        const bool expected_unavailability =
+            (error == ecDeSABError::tx_pool_exhausted) ||
+            ((error == ecDeSABError::received_nack) &&
+             (detail == static_cast<uint32_t>(ecNackReason::buffer_overflow)));
+        if (expected_unavailability) { return; }
+    }
+    if (error_sink_ != nullptr)
+    {
+        error_sink_->reportDeSABError(severity, error, detail);
+    }
+}
 
 void cLunaNet::onDeSABFrame(
     vDeSABTransport& transport,
@@ -579,6 +623,7 @@ void cLunaNet::onDeSABTransmitComplete(
         if (!success)
         {
             ++transport.diagnosticsForOwner().physical_tx_failure;
+            if (!tx.control) { recordApplicationDelivery(false); }
             report(ecDeSABSeverity::error, ecDeSABError::delivery_failed,
                    tx.packet.header().package_id);
             releaseSlot(index);

@@ -22,6 +22,7 @@
 
 #include <cstdint>
 #include <atomic>
+#include <array>
 #include <utility>
 
 //#include "core/cTimer1kHz.hpp"
@@ -30,20 +31,11 @@
 #include "core/cLunaNamespace/cLunaNamespace.hpp"
 #include "core/DeSAB/cLunaNetContainer.hpp"
 #include "driver/zephyr/cUart.hpp"
+#include "monitor/cLunaMonitorServices.hpp"
+#include "monitor/cLunaMonitorTask.hpp"
 #include "cLunaSystemMassageCodes.hpp"
-
-#define ANSI_RESET   "\033[0m"
-#define ANSI_BLACK   "\033[30m"
-#define ANSI_RED     "\033[31m"
-#define ANSI_GREEN   "\033[32m"
-#define ANSI_YELLOW  "\033[33m"
-#define ANSI_BLUE    "\033[34m"
-#define ANSI_MAGENTA "\033[35m"
-#define ANSI_CYAN    "\033[36m"
-#define ANSI_WHITE   "\033[37m"
-#define ANSI_LIGHTGREEN  "\033[92m"
-#define ANSI_LIGHTBLUE   "\033[94m"
-#define ANSI_LIGHTGRAY   "\033[37m"	
+#include "driver/mcu/vLunaMcu.hpp"
+#include "core/cOperatingProgram.hpp"
 
 /**
  * @brief Synchronization semaphore for the LunaOS 1 kHz timer tick.
@@ -58,6 +50,32 @@
 
 namespace nsLunaPLC
 {
+	/** One centrally measured hardware exception/interrupt source. */
+	struct sLunaInterruptEntrySnapshot
+	{
+		/** Cortex-M exception number from IPSR (external IRQ number + 16). */
+		uint16_t vector = 0U;
+		uint32_t count = 0U;
+		uint32_t total_cycles = 0U;
+		uint32_t maximum_cycles = 0U;
+	};
+
+	/**
+	 * Bounded interval snapshot of centrally traced interrupt activity.
+	 *
+		 * The snapshot is non-destructive and contains cumulative lifetime values,
+		 * so multiple consumers cannot reset one another. No interrupt event
+		 * allocates memory or formats text.
+	 */
+	struct sLunaInterruptDiagnostics
+	{
+		static constexpr std::size_t entry_capacity = 64U;
+		uint32_t counter_frequency_hz = 0U;
+		uint16_t active_vector = 0U;
+		uint16_t entry_count = 0U;
+		bool overflow = false;
+		std::array<sLunaInterruptEntrySnapshot, entry_capacity> entries{};
+	};
 	
 	class cLuna : public cvCycleCallback,
 	              public nsDeSAB::vDeSABErrorSink,
@@ -78,7 +96,13 @@ namespace nsLunaPLC
 
 		void 				main_waiting_loop();
 		
-		uint64_t			_ms = 0;
+		/**
+		 * Authoritative LunaOS millisecond clock. The 1 kHz hardware-timer ISR is
+		 * its sole writer and increments it before scheduler wakeup. The eventual
+		 * 32-bit-target implementation must protect both this 64-bit write and
+		 * ms()'s snapshot with the same short interrupt critical section.
+		 */
+			uint64_t			_ms = 0;
 
 		/**
 		 * Device objects must outlive Namespace leaves which borrow them. Member
@@ -88,22 +112,86 @@ namespace nsLunaPLC
 		 */
 		cLunaDeviceRegistry       device_registry_;
 		nsDeSAB::cLunaNetContainer network_container_;
-		cLunaNamespace             luna_namespace_;
-		std::atomic<uint32_t>       irq_fatal_code_{0U};
-		std::atomic<uint32_t>       irq_fatal_detail_{0U};
+			cLunaNamespace             luna_namespace_;
+			nsMonitor::cLunaMonitorManager monitor_manager_{};
+			nsMonitor::cLunaMonitorSystemServices monitor_services_;
+			nsMonitor::cLunaMonitorTask monitor_task_;
+			bool monitor_task_registered_ = false;
+			cOperatingProgram operating_program_{};
+			std::atomic<uint32_t>       irq_fatal_code_{0U};
+			std::atomic<uint32_t>       irq_fatal_detail_{0U};
+			std::atomic<uint32_t>       last_system_message_code_{0U};
 
 		constexpr 			ecSystemMessageClass getSystemMessageClass(uint32_t message_code);
 		
 		void 				handleSystemMessageAction(nsLunaPLC::ecSystemMessageCode message_code);
 		
 		const char*			getSystemMessageClassText(nsLunaPLC::ecSystemMessageClass message_class) const;
-		const char*			getSystemMessageClassColor(nsLunaPLC::ecSystemMessageClass message_class) const;
 		
 	protected:
 		virtual void		board_setup() = 0;
+
+		/** Mandatory bounded Processing programs, with ordinary Input/Output and
+		 * driver scheduling still active. Handle every reachable process state,
+		 * including incomplete application startup and unavailable optional devices.
+		 * No waiting inside a call, no assumed preceding MainLoop. EmergencyStop
+		 * complements hardware interlocks and must never release/reset them.
+		 * complete is a proposal: SAFE is committed after the entire Output phase.
+		 * There is no total shutdown deadline and no return to MainLoop.
+		 */
+		virtual ecShutdownResult Shutdown() noexcept = 0;
+		virtual ecShutdownResult EmergencyStop() noexcept = 0;
+		/** Processing while SAFE: maintain required safe output commands. No normal
+		 * process restart. false escalates through the central FATAL policy. */
+		virtual bool MaintainSafe() noexcept = 0;
 		
 	public:
-		cScheduleManager	scheduleManager;
+			cLuna() noexcept;
+			vLunaMcu& mcu() noexcept { return platformMcu(); }
+			void requestShutdown() noexcept { operating_program_.requestShutdown(); }
+			void requestEmergencyStop() noexcept { operating_program_.requestEmergencyStop(); }
+			[[nodiscard]] ecOperatingProgram operatingProgram() const noexcept
+			{ return operating_program_.state(); }
+			/** Scheduler-only boundaries; never invoke from application/IRQ code. */
+			void beginProgramCycle() noexcept { operating_program_.beginCycle(); }
+			void completeProgramCycle() noexcept { operating_program_.completeCycle(); }
+
+			cScheduleManager	scheduleManager;
+
+			/** Configure the optional local monitor and register Luna common services. */
+            [[nodiscard]] bool configureMonitorPeer(nsCommunicationBuffer::vUARTByteChannel& channel,
+                const nsMonitor::sLunaMonitorSystemSetup& setup) noexcept;
+			[[nodiscard]] bool configureMonitor(
+				nsCommunicationBuffer::vUARTByteChannel& channel,
+				const nsMonitor::sLunaMonitorConfig& config,
+				const nsMonitor::sLunaMonitorSystemSetup& setup) noexcept;
+
+			[[nodiscard]] nsMonitor::ecLunaMonitorRegistrationResult registerMonitorService(
+				nsMonitor::vLunaMonitorService& service) noexcept
+			{ return monitor_manager_.registerService(service); }
+
+			[[nodiscard]] nsMonitor::cLunaMonitorManager& monitorManager() noexcept
+			{ return monitor_manager_; }
+			[[nodiscard]] const nsMonitor::cLunaMonitorManager& monitorManager() const noexcept
+			{ return monitor_manager_; }
+			[[nodiscard]] nsMonitor::cLunaMonitorLoggingService& monitorLoggingService() noexcept
+			{ return monitor_services_.logging(); }
+			[[nodiscard]] uint32_t lastSystemMessageCode() const noexcept
+			{ return last_system_message_code_.load(std::memory_order_acquire); }
+
+		/** Enable the central ISR timer after the architecture counter is running. */
+		static void enableInterruptDiagnostics(uint32_t counter_frequency_hz) noexcept;
+		/** Called only by Zephyr's central ISR tracing hooks. */
+		static void interruptEnter(uint16_t vector) noexcept;
+		/** Called only by Zephyr's central ISR tracing hooks. */
+		static void interruptExit(uint16_t vector) noexcept;
+		/** Return a non-destructive bounded cumulative snapshot. */
+		[[nodiscard]] static sLunaInterruptDiagnostics interruptDiagnostics() noexcept;
+		/** Fill caller-owned fixed storage; avoids a large fault-stack temporary.
+		 * Only entries below entry_count are valid; no lock, formatting or allocation. */
+		static void interruptDiagnostics(sLunaInterruptDiagnostics& output) noexcept;
+		/** Emit lifetime count/max plus an IRQ active at the instant of FATAL. */
+		static void logInterruptFatalDiagnostics() noexcept;
 
 		/**
 		 * @brief Access the one global LunaPLC namespace owned by this runtime.
@@ -186,16 +274,29 @@ namespace nsLunaPLC
 			return this->ms();
 		}
 
-		uint64_t			ms() const
-		{
-			return this->_ms;
-		}
+		/**
+		 * Return one coherent snapshot of the ISR-owned LunaOS clock. Scheduler
+		 * backlog, collapsed wake tokens and dropped Main frames do not alter its
+		 * progression.
+		 */
+			uint64_t			ms() const;
 		
 //		void				handleSystemMassage(ecSystemMessageCode error_code, const char* system_massage, uint32_t param1, uint32_t param2);
 		
+		/** Feed only after successful Main completion, never from ISR/monitor. */
 		void 				__watchdog_reset();
+
+		/**
+		 * Install and start a single hardware reset watchdog during board setup.
+		 * The timeout must exceed a configured automatic FATAL cooldown, otherwise
+		 * the watchdog could truncate the diagnostic drain. Debug-halt pause is
+		 * requested so an attached debugger does not create artificial resets.
+		 */
+		[[nodiscard]] bool configureWatchdog(
+		    uint32_t timeout_ms) noexcept;
 	
-		void 				__inc_ms() {this->_ms++;};
+		/** Timer-ISR-only clock increment; no other runtime path may call it. */
+			void 				__inc_ms();
 		
 		void 				handleSystemMessage(
 							    nsLunaPLC::ecSystemMessageCode message_code,
@@ -210,8 +311,6 @@ namespace nsLunaPLC
 			uint32_t detail) noexcept override;
 
 		void latchUartRxOverrunFromIrq(uint16_t hardware_instance) noexcept override;
-							
-		bool				confirmRunningFirmwareImage();
 	};
 
 }

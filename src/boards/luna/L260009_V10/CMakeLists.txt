@@ -38,21 +38,9 @@ if(CONFIG_SOC_MCXE31B)
 #
 elseif(CONFIG_SOC_MIMX8MM6_M4)
 
-    #
-    # Derzeit keine board-spezifischen C-Dateien nötig.
-    #
-    # Clock, Interrupt-Controller, IOMUX usw. kommen aus
-    # Zephyr/NXP SoC-Support und dem Device Tree.
-    #
-    # Falls später nötig:
-    #
-    # zephyr_library_sources(
-    #     mimx8mm6_m4/board_early_init.c
-    # )
-    #
-    # zephyr_library_include_directories(
-    #     mimx8mm6_m4
-    # )
+    zephyr_library_sources(
+        mimx8mm6_m4/remoteproc_clock_init.c
+    )
 
 
 #

@@ -1,0 +1,75 @@
+# SPDX-License-Identifier: Apache-2.0
+menu "Luna service interfaces"
+config LUNA_USB_SERVICE
+    bool "Luna USB composite service (application only)"
+    depends on !MCUBOOT
+    select USB_DEVICE_STACK_NEXT
+    select USBD_CDC_ACM_CLASS
+    select UART_LINE_CTRL
+    select HWINFO
+config LUNA_USB_DEBUG
+    bool "Luna debug monitor over USB CDC"
+    depends on LUNA_USB_SERVICE
+    default y
+config LUNA_USB_TRACE
+    bool "Bounded USB diagnostic flight recorder (L260007 endpoint layout)"
+    depends on LUNA_USB_DEBUG && LUNA_USB_UPDATE
+    default n
+config LUNA_USB_VID
+    hex "Assigned USB vendor ID (0xffff is laboratory-only)"
+    default 0xffff
+config LUNA_USB_PID
+    hex "Assigned USB product ID"
+    default 0x2607
+config LUNA_USB_UPDATE
+    bool "Application SMP update channel, gated by Luna SAFE"
+    depends on LUNA_USB_SERVICE && BOOTLOADER_MCUBOOT
+    select MCUMGR
+    select UART_MCUMGR
+    select MCUMGR_TRANSPORT_UART
+    select MCUMGR_GRP_IMG
+    select MCUMGR_MGMT_NOTIFICATION_HOOKS
+    select MCUMGR_SMP_COMMAND_STATUS_HOOKS
+    select MCUMGR_GRP_IMG_UPLOAD_CHECK_HOOK
+    select MCUMGR_GRP_IMG_STATUS_HOOKS
+    select IMG_ERASE_PROGRESSIVELY
+config LUNA_MONITOR_CONCURRENT
+    bool "Allow simultaneous read-only debugging; mutations remain exclusive"
+    default n
+config LUNA_UPDATE_IDLE_TIMEOUT_MS
+    int "SAFE update inactivity reset deadline (milliseconds)"
+    range 5000 600000
+    default 60000
+
+# Conditional native-stack defaults keep the feature switches usable without
+# leaving enabled UART consumers or assigning values to disabled subsystems.
+if LUNA_USB_SERVICE
+config UDC_WORKQUEUE_PRIORITY
+    default 4
+config USBD_CDC_ACM_WORKQUEUE
+    default y
+config USBD_CDC_ACM_STACK_SIZE
+    default 2048
+config USBD_CDC_ACM_LOG_LEVEL
+    # Suppress byte-level logs; a USB logger must not log its own transmission.
+    default 0
+config USBD_LOG_LEVEL
+    default 2
+config UDC_DRIVER_LOG_LEVEL
+    default 2
+endif
+if LUNA_USB_UPDATE
+config MCUMGR_TRANSPORT_WORKQUEUE_STACK_SIZE
+    default 4096
+config MCUMGR_TRANSPORT_NETBUF_COUNT
+    default 4
+config MCUMGR_TRANSPORT_NETBUF_SIZE
+    default 1024
+config MCUMGR_SMP_CBOR_MAX_MAIN_MAP_ENTRIES
+    default 20
+config MCUMGR_TRANSPORT_WORKQUEUE_THREAD_PRIO
+    default 10
+config MCUMGR_GRP_IMG_VERSION_CMP_USE_BUILD_NUMBER
+    default y
+endif
+endmenu

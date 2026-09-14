@@ -1,0 +1,28 @@
+# SPDX-FileCopyrightText: 2026 SkoBoTec UG
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  One point-to-point legacy L260007_V40 V6 thermocouple link. The referenced
+  UART carries the immutable raw ASCII protocol; it is not a Modbus endpoint.
+  The direction GPIO drives tied DE and active-low RE inputs on the board's
+  half-duplex RS-485 transceiver. GPIO inactive selects receive mode.
+
+compatible: "l260007-v6-thermocouple-link"
+
+include: base.yaml
+
+properties:
+  uart:
+    type: phandle
+    required: true
+    description: Physical E31B LPUART connected to the transceiver logic side.
+
+  transceiver-direction-gpios:
+    type: phandle-array
+    required: true
+    description: Tied DE and active-low RE control; high transmits, low receives.
+
+  port-number:
+    type: int
+    required: true
+    description: Physical board port number used for diagnostics and display.

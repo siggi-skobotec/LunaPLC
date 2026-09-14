@@ -1,0 +1,21 @@
+# syntax=docker/dockerfile:1
+
+# Keep the existing Server Side Up PHP/Apache runtime and add only the one
+# extension required by sensorapi/sps_data.php and sensorapi/hmi_data.php.
+# Building this image makes APCu survive container recreation; installing it
+# interactively in kwk-web would be lost at the next Compose update/restart.
+FROM serversideup/php:8.4-fpm-apache
+
+USER root
+RUN install-php-extensions apcu \
+    && printf '%s\n' \
+        '# E31B snapshots and HMI reads are transient RAM traffic.' \
+        '# Suppress only these endpoints in the vhost CustomLog (env=!dontlog).' \
+        'SetEnvIf Request_URI "^/sensorapi/(sps_data|hmi_data)\\.php$" dontlog' \
+        > /etc/apache2/conf-available/l260009-transient-data.conf \
+    && ln -s ../conf-available/l260009-transient-data.conf \
+        /etc/apache2/conf-enabled/l260009-transient-data.conf
+
+# The upstream image runs Apache/PHP-FPM without root privileges. Preserve its
+# runtime ownership after the setup-only extension installation above.
+USER www-data

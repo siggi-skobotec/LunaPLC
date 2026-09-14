@@ -164,16 +164,17 @@ namespace nsLunaPLC
 	    // supervising controller.
 
 	    realtime_cycle_lost_fatal = 0x00001034u,
-	    // At least one complete SPS cycle was lost. Safe deterministic operation
-	    // can no longer be guaranteed.
+	    // Active Main work remained incomplete across five consecutive complete
+	    // 10 ms Main-frame deadlines. Separate extensions are not accumulated.
 
 	    scheduler_invalid_main_phase_fatal = 0x00001044u,
 	    // The scheduler entered an invalid main-cycle phase. FastRun or another
 	    // non-main-cycle state appeared in the cooperative main cycle.
 
 	    scheduler_missed_1khz_tick_fatal = 0x00001054u,
-	    // More than one 1 kHz scheduler tick was pending. The scheduler failed to
-	    // keep up with the system timer.
+	    // Retained compatibility code for a scheduler timing FATAL. Missed or
+	    // collapsed FastRun ticks alone are diagnostic; this code is valid only
+	    // after the continuous five-frame Main-stall policy classifies RED.
 
 		scheduler_invalid_state_fatal = 0x00001064u,
 		// The scheduler detected an invalid internal state.
@@ -292,6 +293,10 @@ namespace nsLunaPLC
 		// the authoritative unknown_source counter without per-frame log output.
 	    // The realtime clock value was invalid. The system continues using its
 	    // monotonic uptime source, but absolute timestamps are unreliable.
+
+		/* 0x00007000 .. 0x00007FFF: required board/runtime devices. */
+		device_required_setup_fatal = 0x00007004u,
+		// A mandatory device could not be configured during the bounded setup phase.
 
 
 		/***************/

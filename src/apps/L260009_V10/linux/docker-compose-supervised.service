@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Install as /etc/systemd/system/docker-compose.service (complete replacement).
+[Unit]
+Description=L260009 offline Compose lifecycle and network recovery
+Requires=docker.service
+Wants=l260009-m4.service network-online.target time-set.target
+After=docker.service l260009-m4.service network-online.target time-set.target
+ConditionPathExists=/var/sota/storage/docker-compose/docker-compose.yml
+ConditionPathExists=!/var/sota/storage/docker-compose/docker-compose.yml.tmp
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/var/sota/storage/docker-compose
+ExecStart=/usr/bin/python3 /usr/local/libexec/l260009/l260009-compose-supervised.py start
+ExecStop=/usr/bin/python3 /usr/local/libexec/l260009/l260009-compose-supervised.py stop
+Restart=on-failure
+RestartSec=15s
+TimeoutStartSec=300s
+TimeoutStopSec=120s
+
+[Install]
+WantedBy=multi-user.target

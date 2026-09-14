@@ -188,6 +188,11 @@ namespace nsLunaPLC
 			void					 copyRawValuesToChannels(uint8_t adc_convert_nr);
 
 		public:
+			cADC_Manager() noexcept
+				: cvCycleCallback(ecSchedulerTaskId::adc_manager)
+			{
+			}
+
 			void 				 	 onTaskManagerCycle(ecTaskQueue cycle_slot, uint32_t callback_id) override;
 			
 			void 				 	 add_adc_channel(uint8_t adc_convert_nr, cADC_MCU_Channel *adc_channel);

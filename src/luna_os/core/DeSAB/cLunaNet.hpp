@@ -30,6 +30,19 @@ enum class ecLunaNetResult : uint8_t
     transport_busy,
 };
 enum class ecDeSABSeverity : uint8_t { warning = 0, error, fatal };
+/**
+ * Select how expected peer-unavailability events reach the Luna error sink.
+ *
+ * Counters are always retained.  The aggregate mode only suppresses the
+ * repetitive events that a target-local link-health policy can summarize;
+ * malformed traffic, incompatible NACKs and transport integrity failures
+ * continue to be reported normally.
+ */
+enum class ecDeSABOperationalErrorPolicy : uint8_t
+{
+    report_individual = 0,
+    aggregate_peer_unavailability,
+};
 enum class ecDeSABError : uint8_t
 {
     received_nack = 0,
@@ -70,6 +83,8 @@ struct sLunaNetSetup
     std::size_t transport_capacity = 0U;
     std::size_t tx_pool_capacity = 0U;
     std::size_t control_tx_reserve = 0U;
+    ecDeSABOperationalErrorPolicy operational_error_policy =
+        ecDeSABOperationalErrorPolicy::report_individual;
 };
 
 struct sDeSABNetworkDiagnostics
@@ -95,6 +110,14 @@ struct sDeSABNetworkDiagnostics
     uint32_t unexpected_response = 0U;
     uint32_t malformed_control = 0U;
     uint32_t ingress_route_mismatch = 0U;
+    /** ACK-confirmed application deliveries, excluding control packets. */
+    uint32_t application_acknowledged = 0U;
+    /** Final application delivery failures after the configured retries. */
+    uint32_t application_delivery_failed = 0U;
+    /** Exact current ACK success run; reset by a final delivery failure. */
+    uint32_t consecutive_application_acknowledged = 0U;
+    /** Exact current final-failure run; reset by an acknowledged delivery. */
+    uint32_t consecutive_application_delivery_failed = 0U;
 };
 
 class cLunaNet;
@@ -241,7 +264,11 @@ private:
     void queueControl(const cPackage& received, ecNackReason* reason) noexcept;
     void handleControl(const cPackage& packet, vDeSABTransport& ingress) noexcept;
     void handleNormal(const cPackage& packet) noexcept;
-    void retryOrFinish(std::size_t slot, bool retryable) noexcept;
+    void retryOrFinish(
+        std::size_t slot,
+        bool retryable,
+        bool expected_peer_unavailability) noexcept;
+    void recordApplicationDelivery(bool acknowledged) noexcept;
     void report(ecDeSABSeverity severity, ecDeSABError error, uint32_t detail = 0U) noexcept;
     [[nodiscard]] static bool deadlineReached(uint32_t now, uint32_t deadline) noexcept
     { return static_cast<int32_t>(now - deadline) >= 0; }

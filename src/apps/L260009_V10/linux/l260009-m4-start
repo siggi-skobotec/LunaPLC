@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+
+remoteproc=/sys/class/remoteproc/remoteproc0
+firmware_name=2026-09-05_L260009_V10-imx8mm_M4.elf
+firmware=/home/torizon/$firmware_name
+
+test -r "$firmware"
+
+# The remoteproc class device can appear after local-fs.target.  Bound the
+# wait so a missing overlay or driver fails visibly and systemd can retry.
+remaining=30
+while ! test -d "$remoteproc"; do
+	if test "$remaining" -eq 0; then
+		echo "remoteproc0 did not appear" >&2
+		exit 1
+	fi
+	sleep 1
+	remaining=$((remaining - 1))
+done
+
+# Torizon keeps application firmware in persistent /home. The firmware class
+# search path is reset on every boot and must be set before remoteproc starts.
+echo /home/torizon > /sys/module/firmware_class/parameters/path
+
+state=$(cat "$remoteproc/state")
+if [ "$state" = "running" ]; then
+	echo stop > "$remoteproc/state"
+fi
+echo "$firmware_name" > "$remoteproc/firmware"
+echo start > "$remoteproc/state"
+
+# Do not release dependent services until the firmware has announced its
+# RPMsg TTY endpoint.  The numeric suffix is intentionally not fixed because
+# Linux increments it across remoteproc restarts.
+remaining=15
+while test "$remaining" -gt 0; do
+	if test "$(cat "$remoteproc/state")" = "running"; then
+		for device in /dev/ttyRPMSG*; do
+			if test -c "$device"; then
+				exit 0
+			fi
+		done
+	fi
+	sleep 1
+	remaining=$((remaining - 1))
+done
+
+echo "M4 started without an RPMsg TTY endpoint" >&2
+exit 1

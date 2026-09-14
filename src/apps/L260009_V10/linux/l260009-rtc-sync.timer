@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+
+[Unit]
+Description=Periodically preserve externally synchronized time in the RTC
+
+[Timer]
+OnBootSec=10min
+OnUnitActiveSec=1h
+AccuracySec=1min
+Persistent=false
+Unit=l260009-rtc-sync.service
+
+[Install]
+WantedBy=timers.target

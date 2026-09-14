@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "toradex,verdin-imx8mm";
+
+	fragment@0 {
+		target-path = "/";
+		__overlay__ {
+			#address-cells = <2>;
+			#size-cells = <2>;
+
+			imx8mm-cm4 {
+				compatible = "fsl,imx8mm-cm4";
+				clocks = <&clk 0x4d>;
+				mbox-names = "tx", "rx", "rxdb";
+				mboxes = <&mu 0 1>, <&mu 1 1>, <&mu 3 1>;
+				memory-region = <&vdevbuffer>, <&vdev0vring0>,
+					<&vdev0vring1>, <&m4_reserved>;
+				syscon = <&src>;
+				fsl,startup-delay-ms = <500>;
+			};
+
+			/*
+			 * Bring-up window shared with the M4.  The UIO mapping makes the
+			 * bounded 4-KiB diagnostic area observable without /dev/mem access
+			 * to normal system RAM.
+			 */
+			m4_debug_uio: m4-debug@58000000 {
+				compatible = "generic-uio";
+				reg = <0 0x58000000 0 0x1000>;
+				status = "okay";
+			};
+
+			/* Temporary read-only bring-up views of the i.MX8MM M4 TCM. */
+			m4_tcml_uio: m4-tcml-debug@7e0000 {
+				compatible = "generic-uio";
+				reg = <0 0x007e0000 0 0x20000>;
+				status = "okay";
+			};
+
+			m4_tcmu_uio: m4-tcmu-debug@800000 {
+				compatible = "generic-uio";
+				reg = <0 0x00800000 0 0x20000>;
+				status = "okay";
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&uart4>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	/* SoC UART2 is the M4 monitor (Verdin UART1). Linux must neither bind
+	 * its UART driver nor service the IRQ after M4 enables RX/TX interrupts.
+	 * Linux console remains SoC UART1 at 0x30860000. */
+	fragment@3 {
+		target = <&uart2>;
+		__overlay__ {
+			status = "disabled";
+		};
+	};
+
+	fragment@2 {
+		target = <&resmem>;
+		__overlay__ {
+			#address-cells = <2>;
+			#size-cells = <2>;
+
+			vdev0vring0: vdev0vring0@51000000 {
+				reg = <0 0x51000000 0 0x8000>;
+				no-map;
+			};
+
+			vdev0vring1: vdev0vring1@51008000 {
+				reg = <0 0x51008000 0 0x8000>;
+				no-map;
+			};
+
+			vdevbuffer: vdevbuffer@51400000 {
+				compatible = "shared-dma-pool";
+				reg = <0 0x51400000 0 0x100000>;
+				no-map;
+			};
+
+			m4_reserved: m4@52000000 {
+				reg = <0 0x52000000 0 0x1000000>;
+				no-map;
+			};
+
+			m4_debug_shm: m4-debug-shm@58000000 {
+				reg = <0 0x58000000 0 0x1000>;
+				no-map;
+			};
+		};
+	};
+};

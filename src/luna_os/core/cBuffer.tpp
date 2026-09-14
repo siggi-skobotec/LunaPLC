@@ -45,6 +45,43 @@ public:
         producer_.store(next, std::memory_order_release);
         return true;
     }
+    /**
+     * Atomically publish one complete bounded producer-side span.
+     *
+     * The sole producer must already own any higher-level producer gate. The
+     * consumer sees either the previous producer index or the complete span;
+     * partially copied data is never published. The copy may wrap once and
+     * performs no allocation or waiting.
+     */
+    [[nodiscard]] bool push(const T* values, std::size_t count) noexcept
+    {
+        if ((values == nullptr && count != 0U) || capacity_ == 0U)
+        { return false; }
+        if (count == 0U) { return true; }
+
+        const std::size_t in = producer_.load(std::memory_order_relaxed);
+        const std::size_t out = consumer_.load(std::memory_order_acquire);
+        const std::size_t used = in >= out ? in - out : capacity_ - out + in;
+        if (count > (capacity_ - 1U - used)) { return false; }
+
+        const std::size_t until_wrap = capacity_ - in;
+        const std::size_t first_count = count < until_wrap ? count : until_wrap;
+        for (std::size_t index = 0U; index < first_count; ++index)
+        {
+            storage_[in + index] = values[index];
+        }
+        const std::size_t second_count = count - first_count;
+        for (std::size_t index = 0U; index < second_count; ++index)
+        {
+            storage_[index] = values[first_count + index];
+        }
+
+        const std::size_t published = second_count != 0U
+            ? second_count
+            : ((in + first_count == capacity_) ? 0U : in + first_count);
+        producer_.store(published, std::memory_order_release);
+        return true;
+    }
     [[nodiscard]] bool pop(T& value) noexcept
     {
         const std::size_t out = consumer_.load(std::memory_order_relaxed);

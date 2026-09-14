@@ -27,6 +27,8 @@ namespace nsLunaPLC
 			uint32_t			 update_actual_cycle = 0;
 			
 			float				 last_temp = 0;
+			uint64_t last_success_ms = 0;
+			bool valid = false;
 			
 		public:
 			cI2C_TMP117(const struct device *i2c, uint8_t address, uint32_t update_cycle_ms);
@@ -34,6 +36,8 @@ namespace nsLunaPLC
 			void 	onTaskManagerCycle(ecTaskQueue cycle_slot, uint32_t callback_id) override;
 			
 			float 	get_temp() {return this->last_temp;}
+			bool hasFreshValue(uint64_t now_ms) const
+			{ return valid && now_ms - last_success_ms < 1500; }
 		};
 	}
 }

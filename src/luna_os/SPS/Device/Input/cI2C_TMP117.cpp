@@ -23,7 +23,8 @@ namespace nsLunaPLC
 }
 
 nsLunaPLC::nsSPS::cI2C_TMP117::cI2C_TMP117(const struct device *i2c, uint8_t address, uint32_t update_cycle_ms)
-	 : i2c(i2c),
+	 : cvCycleCallback(ecSchedulerTaskId::tmp117),
+	   i2c(i2c),
        i2c_address(address)
 {
 	sgLuna->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::input, this, 50, 0);
@@ -42,7 +43,9 @@ void nsLunaPLC::nsSPS::cI2C_TMP117::onTaskManagerCycle(ecTaskQueue cycle_slot, u
 	
 	    if (!device_is_ready(this->i2c))
 	    {
+	        this->valid = false;
 	        sgLuna->handleSystemMessage(nsLunaPLC::ecSystemMessageCode::luna_sps_input_i2ctmp117_i2c_not_ready, "I2C not ready", 0, 0);
+	        return;
 	    }
 	
 	    ret = i2c_write_read(this->i2c, this->i2c_address,
@@ -51,11 +54,15 @@ void nsLunaPLC::nsSPS::cI2C_TMP117::onTaskManagerCycle(ecTaskQueue cycle_slot, u
 	
 	    if (ret)
 		{
+			this->valid = false;
 			sgLuna->handleSystemMessage(nsLunaPLC::ecSystemMessageCode::luna_sps_input_i2ctmp117_tmp117_failed, "the communication with the TMP117 failed",ret , 0);
+			return;
 	    }
 	
 		raw = sys_be16_to_cpu(raw);
 	    this->last_temp = static_cast<float>(raw) * 0.0078125f;
+	    this->last_success_ms = sgLuna->ms();
+	    this->valid = true;
 	}//if
 	
 }

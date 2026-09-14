@@ -76,6 +76,47 @@ After a successful build:
 ./luna.py flash
 ```
 
+For repeated programming of a prepared Intel HEX, bypass West and the build:
+
+```bash
+./luna.py --offline --no-update-check flash-file firmware.full.hex --device MCXA156 --probe I3O0AJVK1NDQQ
+```
+
+This invokes LinkServer directly, validates HEX record checksums, and does not
+load the board database or rebuild firmware. `--dry-run` prints the command
+without accessing hardware. Omit `--probe` when only one probe is connected;
+use `--linkserver /path/to/LinkServer` for a custom installation. The selected
+HEX determines programmed addresses: use a full image including MCUboot for a
+fresh MCU. This raw programming path does not check project compatibility or
+firmware signatures and does not request a mass erase or probe firmware update.
+
+### Open the local monitor
+
+For firmware exposing the Luna Monitor UART, start the loopback-only web
+interface with:
+
+```bash
+./luna.py monitor /dev/ttyUSB0 --open-browser
+```
+
+Prefer a stable `/dev/serial/by-id/...` path for permanent installations. The
+generic System page displays firmware identity, a timing indicator and CPU/RAM
+status. Supported projects add a separate tab; L260009 provides sensor/CAN state
+and explicit power/dewpoint controls there. See the
+[generic monitor guide](docs/luna_os/monitor/generic-system-page.md).
+
+L260007 also exposes USB debug and a separate application-side firmware-update
+channel. Add `--update-port /dev/serial/by-id/UPDATE_INTERFACE` to enable the
+monitor's signed-image preview and update page. Updates run after cyclic Shutdown
+reaches SAFE; MCUboot verifies and activates the image after reset. See
+[USB firmware updates](docs/luna_os/monitor/usb-firmware-update.md).
+
+For parallel read-only testing, keep the monitor running and use
+`./luna.py monitor-test --duration 600`. Other programs can read the same
+cached JSON data without opening the UART. See the
+[Luna.py Monitor API reference](docs/luna_os/monitor/luna-py-api.md) for endpoints,
+freshness rules, event cursors and machine-readable test output.
+
 ---
 
 ## Documentation
@@ -85,6 +126,7 @@ This README describes the identity and direction of Luna-PLC. Detailed technical
 Important areas include:
 
 - [`docs/luna_os/`](docs/luna_os/) — LunaOS architecture, runtime concepts and integrated subsystems
+- [`docs/luna_os/monitor/`](docs/luna_os/monitor/) — compact Luna monitor services, UART protocol, Python bridge and portable web frontend
 - [`docs/hardware/`](docs/hardware/) — hardware-related documentation
 - [`AGENTS.md`](AGENTS.md) — concise repository and architecture guidance for Codex and other development agents
 

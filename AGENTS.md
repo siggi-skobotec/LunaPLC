@@ -66,6 +66,26 @@ Do not introduce new `LunaRTOS` / `luna-rtos` naming. Existing occurrences are l
 - Third-party/native protocols terminate at the Luna node owning that interface.
 - Generic code must not depend on one board/transport unless responsibility requires it.
 - Runtime resource use must remain bounded and predictable.
+- Interrupt handlers must be atomic, minimal and strictly bounded as defined in
+  `docs/luna_os/realtime-execution.md`. They acknowledge/capture hardware and
+  publish only consistent fixed-size state; preparation, parsing, policy,
+  formatting and other post-processing belong outside interrupt context.
+- The 10 ms LunaOS Main frame reserves 2 ticks for Input, 4 for Processing,
+  2 for Output and 2 as explicit recovery margin. Timing overruns are measured
+  and classified according to `docs/luna_os/realtime-execution.md`. One
+  incomplete Main work continues while later nominal Main work is dropped.
+  FATAL occurs only after five consecutive complete 10 ms Main-frame
+  deadlines (50 timer ticks) pass without completion. Separate overruns are
+  never accumulated into FATAL. FastRun remains active on current 1 kHz ticks
+  and stale invocations are never replayed.
+- E31B UART/PIT and binary FATAL follow `docs/luna_os/development/e31b-pit-uart.md`.
+  Zephyr configures UART hardware; Luna exclusively services its FIFOs at
+  10 kHz after setup handoff. No UART IRQs or runtime console bypass remain.
+- `cLuna::ms()` is advanced exclusively by the hardware-timer ISR before
+  scheduler wakeup. Scheduler backlog must not stop, reconstruct or become a
+  second writer of the authoritative LunaOS clock.
+  E31B increments once per ten serviced PIT callbacks, at callback entry;
+  detected service gaps are counted without estimating or replaying lost time.
 - Dynamic allocation is permitted during setup/initialization for objects whose storage is required for the remaining runtime.
 - Every such allocation must be checked for failure and setup must fail deterministically if the required memory cannot be obtained.
 - Once normal real-time operation has started, real-time paths must not perform dynamic allocation, deallocation, or resizing.
@@ -74,6 +94,10 @@ Do not introduce new `LunaRTOS` / `luna-rtos` naming. Existing occurrences are l
 - Offline/full operation must not require cloud, activation, license server, remote AI, or permanent Internet.
 - Master is a configured runtime role; do not add dynamic master migration without explicit architecture revision.
 - `DEGRADED` behavior is application policy; runtime provides mechanism, not machine-specific safety decisions.
+- FATAL terminal behavior is one central MCU/SPS policy; individual services
+  never choose it. The recommended fallback default is permanent fail-safe
+  halt. Controlled automatic restart is permitted only when explicitly enabled
+  for the target as defined in `docs/luna_os/error-handling.md`.
 
 ## DeSAB WORK
 

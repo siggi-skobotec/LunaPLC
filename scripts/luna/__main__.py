@@ -21,6 +21,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         context = RuntimeContext.from_environment()
+        if namespace.command == 'flash-file':
+            # No last-build configuration or board-tree scan for prepared images.
+            return dispatch(namespace, None, context)
         config = load_config(context.config_file)
         board_database = BoardDatabase.load(
             repository=context.repository,

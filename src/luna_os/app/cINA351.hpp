@@ -25,11 +25,6 @@ private:
 	nsLunaPLC::nsSPS::cADC_MCU_Channel
 							*analog_out;
 							
-	bool					 calibrating = false;
- 	
-	uint16_t				 count_cycles = 0u;
-	
-	const uint16_t			 calibration_counter = 20;
 	
 	
 public:
@@ -51,7 +46,6 @@ public:
 								  nsLunaPLC::nsSPS::cADC_MCU_Channel *_analog_out
 						     );
 						   
-	void					 set_calibration(bool activ);
 							 
 	void 					 tick();
 	

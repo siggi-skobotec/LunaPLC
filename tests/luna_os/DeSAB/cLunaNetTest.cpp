@@ -110,6 +110,18 @@ public:
         ++diagnostics.tx_bytes;
         return true;
     }
+    nsLunaPLC::nsCommunicationBuffer::ecUARTAtomicWriteResult tryWrite(
+        const uint8_t* data, std::size_t size) noexcept override
+    {
+        if (data == nullptr && size != 0U)
+        { return nsLunaPLC::nsCommunicationBuffer::ecUARTAtomicWriteResult::invalid; }
+        if (size > txAvailable())
+        { return nsLunaPLC::nsCommunicationBuffer::ecUARTAtomicWriteResult::no_space; }
+        for (std::size_t index = 0U; index < size; ++index)
+        { tx[tx_size++] = data[index]; }
+        diagnostics.tx_bytes += static_cast<uint32_t>(size);
+        return nsLunaPLC::nsCommunicationBuffer::ecUARTAtomicWriteResult::accepted;
+    }
     void kickTx() noexcept override {}
     bool physicalTxComplete() noexcept override { return physical_complete; }
     nsLunaPLC::nsCommunicationBuffer::sUARTDiagnostics diagnosticsSnapshot() const noexcept override
@@ -301,6 +313,9 @@ void testNetworkPoolTransactionsAndReceive()
     transport->inject(ack);
     network.process1kHz(3U);
     assert(network.diagnostics().ack_received == 1U);
+    assert(network.diagnostics().application_acknowledged == 1U);
+    assert(network.diagnostics().consecutive_application_acknowledged == 1U);
+    assert(network.diagnostics().consecutive_application_delivery_failed == 0U);
     assert(network.diagnostics().tx_pool_current_use == 0U);
 
     cLunaNet::cTxReservation timeout;
@@ -384,8 +399,59 @@ void testRetryLimitAndFinalDeliveryError()
     assert(network.diagnostics().timeout == config::max_retries + 1U);
     assert(network.diagnostics().retry == config::max_retries);
     assert(network.diagnostics().tx_pool_current_use == 0U);
+    assert(network.diagnostics().application_delivery_failed == 1U);
+    assert(network.diagnostics().consecutive_application_delivery_failed == 1U);
+    assert(network.diagnostics().consecutive_application_acknowledged == 0U);
     assert(errors.last_error == ecDeSABError::delivery_failed);
     assert(errors.last_detail == id);
+}
+
+void testAggregatedPeerUnavailabilityPolicy()
+{
+    cErrorSink errors;
+    cLunaNet network;
+    sLunaNetSetup aggregate_setup = setup();
+    aggregate_setup.operational_error_policy =
+        ecDeSABOperationalErrorPolicy::aggregate_peer_unavailability;
+    assert(network.configure(aggregate_setup, &errors) == ecLunaNetResult::ok);
+    cFakeTransport* transport = nullptr;
+    assert(network.createTransport(transport, 14U) == ecLunaNetResult::ok);
+    assert(network.addPeer("peer", 0x2002U) == ecLunaNetResult::ok);
+    assert(network.addRoute(0x2002U, *transport) == ecLunaNetResult::ok);
+    const cDeSABAddressToken* token = nullptr;
+    assert(network.createAddressToken("peer", 17U, token) == ecLunaNetResult::ok);
+    assert(network.up() == ecLunaNetResult::ok);
+    assert(network.enterOnline() == ecLunaNetResult::ok);
+
+    cLunaNet::cTxReservation reservation;
+    assert(network.reserveApplicationTx(reservation) == ecLunaNetResult::ok);
+    assert(reservation.commit(*token, 23U, true) == ecLunaNetResult::ok);
+    network.process1kHz(0U);
+    transport->complete();
+    network.process1kHz(1U);
+
+    uint32_t deadline = 1U + config::ack_timeout_ms;
+    for (uint8_t retry = 0U; retry < config::max_retries; ++retry)
+    {
+        network.process1kHz(deadline);
+        transport->complete();
+        network.process1kHz(deadline + 1U);
+        deadline += config::ack_timeout_ms + 1U;
+    }
+    network.process1kHz(deadline);
+    assert(network.diagnostics().application_delivery_failed == 1U);
+    assert(network.diagnostics().consecutive_application_delivery_failed == 1U);
+    assert(errors.count == 0U);
+
+    cLunaNet::cTxReservation one;
+    cLunaNet::cTxReservation two;
+    cLunaNet::cTxReservation exhausted;
+    assert(network.reserveApplicationTx(one) == ecLunaNetResult::ok);
+    assert(network.reserveApplicationTx(two) == ecLunaNetResult::ok);
+    assert(network.reserveApplicationTx(exhausted) ==
+           ecLunaNetResult::application_tx_exhausted);
+    assert(network.diagnostics().tx_pool_exhausted == 1U);
+    assert(errors.count == 0U);
 }
 
 void testNackRetryAndMalformedControls()
@@ -573,7 +639,7 @@ void testUartTransportStateMachine()
     const uint8_t special[] = {0xAAU, 0x55U, 0x0FU, 0xA5U, 0x00U, 0xFFU};
     assert(packet.assignPayload(special, sizeof(special)) == ecPackageResult::ok);
     assert(sender.submit(packet) == ecDeSABTransportSubmitResult::accepted);
-    sender.process(tx_events);
+    for (std::size_t tick = 0U; tick < 8U; ++tick) { sender.process(tx_events); }
     assert(tx_events.completions == 0U);
     assert(tx_uart.tx_size > packet.serializedSize());
     assert(tx_uart.tx[0] == 0xA5U && tx_uart.tx[1] == 0xA1U);
@@ -623,7 +689,7 @@ void testUartTransportStateMachine()
     rx_uart.feed(0xA5U); rx_uart.feed(0xA1U);
     for (std::size_t index = 0U; index <= cPackage::max_serialized_size; ++index)
     { rx_uart.feed(static_cast<uint8_t>(0x01U ^ 0xAAU)); }
-    receiver.process(rx_events);
+    while (rx_uart.rxAvailable() != 0U) { receiver.process(rx_events); }
     assert(receiver.diagnostics().oversize_frame == 1U);
 
     ++rx_uart.diagnostics.line_errors;
@@ -678,6 +744,7 @@ int main()
     testSpscRingWrapAndExhaustion();
     testNetworkPoolTransactionsAndReceive();
     testRetryLimitAndFinalDeliveryError();
+    testAggregatedPeerUnavailabilityPolicy();
     testNackRetryAndMalformedControls();
     testControlReserveAndServiceOverflow();
     testAdmissionDiagnosticsAndControlPriority();

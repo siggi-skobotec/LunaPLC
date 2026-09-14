@@ -1,0 +1,22 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/ {
+    aliases { luna-debug-usb-uart0 = &luna_usb_debug; };
+    chosen { zephyr,uart-mcumgr = &luna_usb_update; };
+};
+zephyr_udc0: &usb {
+    status = "okay";
+    luna_usb_debug: luna_usb_debug {
+        /* V14 update-only variant: monitor via physical UART, USB for SMP. */
+        status = "disabled";
+        compatible = "zephyr,cdc-acm-uart";
+        label = "Luna Debug";
+        rx-fifo-size = <1024>;
+        tx-fifo-size = <2048>;
+    };
+    luna_usb_update: luna_usb_update {
+        compatible = "zephyr,cdc-acm-uart";
+        label = "Luna SMP Update";
+        rx-fifo-size = <2048>;
+        tx-fifo-size = <2048>;
+    };
+};

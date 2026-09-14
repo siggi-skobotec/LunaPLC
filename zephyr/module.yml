@@ -1,6 +1,8 @@
 name: luna-plc
 
 build:
+  kconfig: zephyr/Kconfig
   settings:
     board_root: src
+    dts_root: .
   sysbuild-cmake: scripts/luna/sysbuild

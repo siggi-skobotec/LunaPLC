@@ -2,6 +2,27 @@
 
 Status: canonical system-wide error and fail-safe guideline
 
+Controlled cyclic Shutdown/EmergencyStop and post-shutdown SAFE are specified in
+[Operating programs](operating-programs.md). They require trusted execution and
+do not replace the minimal FATAL path. There is no direct resume from these stop
+programs: SAFE is followed by reset, optionally after firmware update. Bringup
+is application MainLoop logic, not an additional Luna operating state.
+
+L260009 i.MX8MM M4 explicitly selects **host-supervised automatic recovery**,
+including full-module reboot if bounded M4 recovery fails. See
+[MCU platform and watchdogs](development/mcu-platform-and-watchdogs.md).
+Its terminal wait is owned by an independent Linux deadline, not the generic
+permanent-halt default; deploying this firmware requires the matching supervisor.
+
+E31B terminal diagnostics follow the accepted
+[PIT/UART and binary panic contract](development/e31b-pit-uart.md).
+Controlled thread-mode Luna errors enter that central policy before raising a
+Zephyr exception; faults enter through the Zephyr fatal hook. Old TX data is
+discarded once. Binary output bypasses normal producer gates and text logging.
+PIT serves only monitor TX where eligible; a deadline-bounded direct NXP
+fallback handles masked/exception/failed-PIT contexts. The halt/restart choice
+below remains unchanged. E31B no longer uses the text-flushing sequence.
+
 ## 1. Purpose
 
 Error handling in LunaPLC is based on one fundamental principle:
@@ -146,8 +167,21 @@ not enter or continue normal RUN. FATAL enters the central fail-safe/failure
 path; it does not wait for ordinary logging, network acknowledgement or
 application callbacks.
 
+FATAL does not by itself prescribe whether the processor remains halted or is
+restarted. The terminal action is one centrally configured MCU/SPS policy. The
+recommended and mandatory fallback default is a permanent safe halt. A project
+may explicitly select controlled automatic restart as described in
+[Configurable FATAL termination policy](#71-configurable-fatal-termination-policy).
+
 These labels describe Luna software severity. They do not claim certified
 functional-safety behaviour or define the physically safe machine state.
+
+Scheduler timing severity is classified only by
+[realtime execution](realtime-execution.md). An individual callback-budget
+overrun, reserve use or dropped FastRun execution is diagnostic and does not by
+itself enter the FATAL path. FATAL applies only when five consecutive complete
+10 ms Main-frame deadlines pass without active Main work completing. Separate
+extensions are recorded but never accumulated into this decision.
 
 ### 4.6 Subsystem error-code namespaces
 
@@ -279,15 +313,95 @@ LunaPLC treats these mechanisms as complementary layers rather than absolute gua
 
 Systems requiring certified functional safety must use an architecture and development process appropriate to that requirement.
 
+### 7.1 Configurable FATAL termination policy
+
+Every MCU/SPS image has exactly one FATAL termination policy. Individual
+drivers, services and applications shall not choose their own terminal action
+after entering the central FATAL path.
+
+The recommended default is:
+
+```text
+FATAL -> minimal diagnostic record -> fail-safe -> permanent safe halt
+```
+
+This default is used whenever automatic recovery is absent, disabled, invalid
+or cannot be executed reliably. It reflects that a processor reset does not
+prove that the cause of a severe failure has disappeared.
+
+For a deliberately assessed application, especially a largely unattended
+system where a permanent halt would create the greater operational risk, the
+MCU/SPS configuration may explicitly enable:
+
+```text
+FATAL -> minimal diagnostic record -> fail-safe
+      -> bounded diagnostic/cooldown interval -> controlled restart
+```
+
+Automatic FATAL recovery is a static deployment policy, not a dynamic service
+decision. A suitable target-local configuration authority is
+`mcu_parameter.h`. The intended configuration contract is equivalent to:
+
+```c
+/* Missing or zero selects the recommended permanent-halt default. */
+#define LUNA_FATAL_RECOVERY_AUTOMATIC_RESTART 0
+
+/* Used only when automatic restart is enabled. */
+#define LUNA_FATAL_RECOVERY_COOLDOWN_MS 3000U
+```
+
+The cooldown must be finite and bounded. It permits best-effort transmission
+of already buffered and final FATAL diagnostics, but successful logging is
+never a condition for reaching the configured halt or restart action. The
+implementation must impose a deadline even if the diagnostic UART or another
+sink no longer makes progress.
+
+The central implementation provides deliberately small platform hooks for
+architecture-specific fault-register capture, board fail-safe entry and final
+pre-reboot bookkeeping. These hooks must not select the terminal policy and
+must not allocate, sleep, lock, wait for communication or call ordinary
+services. An image without physical process outputs may keep its board
+fail-safe hook empty; stopping cyclic execution is then the only software
+action available at that layer.
+
+Where a hardware watchdog is available, its timeout should exceed the chosen
+diagnostic cooldown. Normal cyclic execution feeds it; the FATAL path does
+not. The controlled reboot therefore gets the first opportunity, while a
+stalled fatal handler retains an independent reset fallback. Pausing the
+watchdog while halted by a debugger is recommended for development images.
+
+On Cortex-M the cooldown deadline uses the DWT cycle counter. The normal
+SysTick-based Zephyr cycle accumulator is unsuitable here because its interrupt
+cannot extend the accumulated time after Zephyr has locked interrupts for the
+fatal policy. This fatal-only clock choice does not alter normal scheduling or
+timekeeping.
+
+When automatic restart is enabled:
+
+- fail-safe is entered before any cooldown or restart;
+- normal SPS cycles and ordinary services do not continue during cooldown;
+- no allocation, network acknowledgement or application callback is required;
+- a minimal retained FATAL/reset record should distinguish this controlled
+  recovery attempt from an unexplained reset where the platform supports it;
+- startup performs complete initialization and must not restore untrusted
+  runtime state merely because the reset was deliberate;
+- repeated FATAL events may cause repeated controlled restarts; loop detection,
+  escalation or external supervision may be added by project policy, but must
+  not silently bypass fail-safe.
+
+Watchdogs, brownout detection and external supervisors remain independent
+fallback layers. Enabling automatic FATAL recovery neither replaces them nor
+changes their configuration or fault semantics.
+
 ---
 
 ## 8. Restart Does Not Automatically Restore Trust
 
 A reset does not prove that the cause of a previous failure has disappeared.
 
-Therefore:
+Therefore, for the recommended default and for an unclassified reset:
 
-> **An unexpected restart must not automatically return the PLC to normal control operation.**
+> **An unclassified unexpected restart must not automatically return the PLC to normal control operation.**
 
 Luna shall evaluate the available reset cause and persistent fault state as early as reasonably possible during boot.
 
@@ -302,7 +416,15 @@ Reset causes may include:
 - platform-specific fault reset;
 - unknown or ambiguous reset cause.
 
-If Luna determines that the previous execution ended unexpectedly, or if the reset reason cannot be classified with sufficient confidence, normal application operation shall not automatically resume.
+If Luna determines that the previous execution ended unexpectedly, or if the
+reset reason cannot be classified with sufficient confidence, normal
+application operation shall not automatically resume.
+
+A reset deliberately initiated by the centrally configured automatic FATAL
+recovery policy is a distinct, explicit case. Such an image may resume normal
+operation only after a complete new initialization and all required setup and
+admission checks succeed. It does not resume the failed execution context and
+does not restore outputs or process state merely from their pre-FATAL values.
 
 The default rule is:
 
@@ -338,6 +460,8 @@ Some resets are intentional, for example:
 - firmware update;
 - explicitly requested reboot;
 - controlled configuration change.
+- a controlled restart selected by the image-wide automatic FATAL recovery
+  policy.
 
 Platforms may provide a retained marker allowing Luna to distinguish an intentionally requested restart from an unexpected software reset.
 
@@ -377,7 +501,9 @@ For serious invariant violations, only infrastructure known to remain valid shou
 
 For execution-integrity failures, diagnostic collection shall be minimal and best effort.
 
-A fatal path must not depend on successful logging.
+A fatal path must not depend on successful logging. A configured diagnostic
+cooldown is permitted only when it is bounded and the terminal halt or restart
+still occurs if the diagnostic sink is full, unavailable or defective.
 
 In particular, Luna shall never continue operating in an untrusted state merely to produce better diagnostics.
 

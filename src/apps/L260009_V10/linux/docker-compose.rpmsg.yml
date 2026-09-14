@@ -1,0 +1,84 @@
+services:
+  web:
+    # sps_data.php and hmi_data.php exchange the live record through APCu.
+    # The base image already contains PDO/pdo_mysql, JSON and cURL; this small
+    # derived image adds APCu persistently instead of modifying a live container.
+    build:
+      context: .
+      dockerfile: Dockerfile.php-apcu
+    image: l260009/php:8.4-fpm-apache-apcu
+    environment:
+      # NTP transports absolute time; PHP applies the plant's civil timezone.
+      TZ: "Europe/Berlin"
+      PHP_DATE_TIMEZONE: "Europe/Berlin"
+    volumes:
+      - /var/sota/storage/docker-compose/l260009-transient-data.conf:/etc/apache2/conf-enabled/l260009-transient-data.conf:ro
+
+  status-bridge:
+    image: serversideup/php:8.4-fpm-apache
+    container_name: kwk-status-bridge
+    restart: unless-stopped
+    privileged: true
+    user: "0:0"
+    command: ["php", "/opt/l260009/rpmsg_http_bridge.php"]
+    healthcheck:
+      disable: true
+    environment:
+      TZ: "Europe/Berlin"
+      RPMSG_DEVICE: "/host-dev/ttyRPMSG*"
+      STATUS_HTTP_URL: "http://web:8080/sensorapi/sps_data.php"
+    volumes:
+      - /dev:/host-dev
+      - /var/sota/storage/lamp/rpmsg_http_bridge.php:/opt/l260009/rpmsg_http_bridge.php:ro
+      - /var/sota/storage/lamp/status_batches.php:/opt/l260009/status_batches.php:ro
+    depends_on:
+      - web
+    networks:
+      - kwk-network
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  ntp-server:
+    build:
+      context: .
+      dockerfile: Dockerfile.chrony
+    image: l260009/chrony:4-alpine
+    container_name: l260009-ntp
+    restart: unless-stopped
+    network_mode: host
+    cap_drop:
+      - ALL
+    cap_add:
+      # Required only for binding the privileged UDP port.  The daemon runs
+      # with -x and therefore receives no permission to change the host clock.
+      - NET_BIND_SERVICE
+      # Alpine chronyd starts as root only long enough to bind UDP/123, then
+      # needs these two capabilities to drop to its chrony user/group.
+      - SETGID
+      - SETUID
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    volumes:
+      # Keep the deployed configuration inspectable and replaceable without an
+      # image rebuild; the image still contains the same safe default file.
+      - /var/sota/storage/docker-compose/l260009-chrony.conf:/etc/chrony/chrony.conf:ro
+    tmpfs:
+      # UID/GID are defined by Alpine's chrony package.  The directory remains
+      # private to this container and disappears on restart.
+      - /run/chrony:uid=100,gid=101,mode=0750
+      - /tmp:mode=1777
+    healthcheck:
+      test: ["CMD", "pidof", "chronyd"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "1"

@@ -537,16 +537,21 @@ reported to the sending service.
 
 ### With ACK
 
-`cLunaNet` must achieve acknowledged service acceptance or raise the defined
-network/SPS error. Retry, NACK and timeout remain internal network
-responsibilities and are not delegated back to the simple sender.
+`cLunaNet` must achieve acknowledged service acceptance or record the defined
+final delivery failure. The default policy also raises the network/SPS error.
+A network carrying replaceable cyclic status may explicitly aggregate expected
+peer unavailability and expose it through counters plus a target-local health
+state instead. Retry, NACK and timeout remain internal network responsibilities
+and are not delegated back to the simple sender.
 
 ACK means only that the destination service accepted the packet into its own
 receive storage. It does not confirm semantic payload processing.
 
 Every received NACK increments diagnostics and generates at least a Luna
-WARNING. Further escalation depends on its reason and central network/project
-policy. NACK and timeout remain diagnostically distinct.
+WARNING by default. Aggregate peer-unavailability policy may keep only
+`BUFFER_OVERFLOW` counter-visible; incompatible and malformed traffic keeps its
+normal report. Further escalation depends on its reason and central
+network/project policy. NACK and timeout remain diagnostically distinct.
 
 The current configuration uses an ACK timeout of 1000 ms and at most three
 retries. Retries retain the transaction's `package_id`; no exponential backoff

@@ -1,6 +1,13 @@
 # LunaPLC DeSAB UART Transport
 
 Status: canonical UART-transport guideline
+
+E31B hardware servicing is qualified by the
+[10-kHz PIT/UART contract](../development/e31b-pit-uart.md): after Zephyr setup,
+Luna exclusively polls FIFOs into the same rings. UART0's stock logger and
+console relinquish runtime ownership to the existing Luna Monitor adapter.
+This is the defined target-specific exception to the older console separation
+description below; protocol framing, ring sizes and overflow policy do not change.
 Scope: boundary between `cPackage`, `cDeSAB_UART_Device`, generic `cUART` and
 Zephyr UART hardware.
 
@@ -181,8 +188,7 @@ One bounded device-processing call advances both directions:
 
 ### RX
 
-1. drain available `cUART` RX bytes deterministically within the configured
-   bounded buffers;
+1. consume at most the configured RX-byte budget from `cUART`;
 2. advance the persistent transport parser;
 3. retain an incomplete frame inside the transport;
 4. deliver a complete decoded byte sequence to the packet layer;
@@ -193,17 +199,19 @@ One bounded device-processing call advances both directions:
 1. inspect available `cUART` TX capacity;
 2. request canonical bytes from the packet-layer serializer;
 3. apply transport masking/framing incrementally;
-4. enqueue only as many bytes as fit;
+4. enqueue only as many bytes as fit and as the per-tick TX budget permits;
 5. preserve encoder position for the next cycle;
 6. report final physical completion before releasing the borrowed packet.
 
 A tick boundary has no wire meaning. Parser and encoder state persist across
 ticks.
 
-Version 1 introduces no artificially small per-tick byte quota that could stay
-below the maximum input rate. General WCET/scheduler monitoring remains the
-future direction defined by
-[Stack and Network Architecture](stack-architecture.md).
+The per-tick byte budgets are mandatory WCET bounds and must exceed the maximum
+wire ingress/egress rate at the configured baud rate. For the current 115200
+baud link, the wire maximum is 11.52 bytes/ms (8N1). Both directions therefore
+use 16 bytes per 1-kHz call. Frames may span calls; parser and serializer state
+already persists for precisely this reason. The 128-byte UART ring absorbs a
+temporary backlog while the positive 4.48-byte/ms service margin drains it.
 
 ---
 

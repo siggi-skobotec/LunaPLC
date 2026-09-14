@@ -18,7 +18,11 @@
 #include "luna_os/core/cTaskManager.hpp"
 #include "luna_os/driver/zephyr/cUart.hpp"
 #include "luna_os/core/DeSAB/cDeSAB_UART_Device.hpp"
+#include "apps/L260009_V10/status_wire.hpp"
+#include "rpmsg_status_bridge.hpp"
 #include "mcu_parameter.h"
+#include "m4_build_info.hpp"
+#include "luna_os/driver/zephyr/cLunaLogBackend.hpp"
 
 #include "luna_os/SPS/Device/Input/cADC.h"
 #include "luna_os/SPS/Device/Input/cI2C_TMP117.h"
@@ -97,6 +101,32 @@ using namespace nsLunaPLC;
 #define FIRMWARE_VER 001
 
 uint64_t ms;
+#if defined(LUNA_M4_FAULT_INJECTION)
+// Qualification only. A root-only host write triggers an actual kernel panic
+// or IRQ-masked infinite loop in Processing. Cleared before triggering; never
+// persists across reload. Completely absent from production ELF.
+extern "C" { volatile uint32_t luna_m4_test_command = 0U; }
+#endif
+
+class cStatusReceiveService final : public nsDeSAB::vDeSABReceiveService
+{
+public:
+	nsDeSAB::ecDeSABReceiveResult receive(
+	    const nsDeSAB::cPackage& packet,
+	    nsDeSAB::cDeSABReplyToken) noexcept override
+	{
+		nsL260009Status::sSensorBatch values{};
+		nsL260009Status::sSensorStateBatch states{};
+		if (!nsL260009Status::decodeBatch(packet.payloadData(), packet.payloadSize(), values) &&
+		    !nsL260009Status::decodeStateBatch(packet.payloadData(), packet.payloadSize(), states))
+		{
+			return nsDeSAB::ecDeSABReceiveResult::payload_or_config_incompatible;
+		}
+		return nsL260009Rpmsg::enqueue(packet.payloadData(), packet.payloadSize())
+		    ? nsDeSAB::ecDeSABReceiveResult::accepted
+		    : nsDeSAB::ecDeSABReceiveResult::buffer_overflow;
+	}
+};
 
 class cSPS: public cvCycleCallback
 {
@@ -105,8 +135,11 @@ class cSPS: public cvCycleCallback
 	uint32_t cycels = 0U;
 	
 	nsLunaPLC::nsCommunicationBuffer::cUART* uart_desab = nullptr;
+	nsLunaPLC::nsCommunicationBuffer::cUART* uart_monitor = nullptr;
 	nsDeSAB::cLunaNet* main_network = nullptr;
 	nsDeSAB::cDeSAB_UART_Device* desab_transport = nullptr;
+	cStatusReceiveService status_service;
+	uint32_t next_diagnostics_ms = 30000U;
 
 	const struct device *luna_desab_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_desab));
 	const struct device *luna_1khz_timer = DEVICE_DT_GET(DT_ALIAS(lunaplc_1khztimer));
@@ -114,9 +147,51 @@ class cSPS: public cvCycleCallback
 //	const struct gpio_dt_spec led_info      	= GPIO_DT_SPEC_GET(DT_ALIAS(led_info), gpios);
 	
 public:
+	cSPS() noexcept
+		: cvCycleCallback(ecSchedulerTaskId::l260009_m4_application)
+	{
+	}
+
 	void setup(cLuna* _luna)
 	{
 		this->luna = _luna;
+
+		// Verdin connector UART1 is SoC UART2 (RX+TX already in pinctrl).
+		const auto monitor_registration = luna->registerDevice(
+		    "/dev/uart/2", uart_monitor, DEVICE_DT_GET(DT_ALIAS(luna_debug)), 2U);
+		if (!monitor_registration.succeeded() ||
+		    uart_monitor->book({115200U, 1024U, 4096U, true}, nullptr) !=
+		        nsCommunicationBuffer::ecUARTResult::ok) {
+		    luna->handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,
+		        "M4 monitor UART booking failed", 2, 0);
+		}
+		nsMonitor::sLunaMonitorConfig monitor_config{};
+		monitor_config.service_capacity = 8U;
+		monitor_config.maximum_payload = 512U;
+		monitor_config.rx_bytes_per_tick = 32U;
+		monitor_config.rx_capacity = 1024U;
+		monitor_config.rx_pause_threshold = 768U;
+		nsMonitor::sLunaMonitorSystemSetup monitor_setup{};
+		monitor_setup.identity = {nsLunaProjectIdentity::l260009_controller,
+		    "L260009_V10-M4", m4_build_id,
+#if defined(LUNA_M4_FAULT_INJECTION)
+		    "0.1.2-m4-supervised-test"};
+#else
+		    "0.1.2-m4-supervised"};
+#endif
+		monitor_setup.target_session_id = k_cycle_get_32() | 1U;
+		monitor_setup.memory_provider = [](void*) noexcept -> nsMonitor::sLunaMonitorMemorySnapshot {
+		    const auto m = platformMcu().heapSnapshot();
+		    return {m.valid, m.free_bytes, m.total_bytes};
+		};
+		monitor_setup.resource_provider = [](void*) noexcept -> nsMonitor::sLunaMonitorResources {
+		    return {2U, 0U, 0U}; // Published after complete required UART setup.
+		};
+		if (!luna->configureMonitor(*uart_monitor, monitor_config, monitor_setup) ||
+		    !nsLogging::attach(luna->monitorLoggingService(), *uart_monitor)) {
+		    luna->handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,
+		        "M4 monitor initialization failed", 2, 0);
+		}
 		
 //		const struct device *luna_uart3_debug_dev 	= DEVICE_DT_GET(DT_ALIAS(luna_debug_usb_uart0));
 		
@@ -131,7 +206,7 @@ public:
 		    "/dev/uart/4", this->uart_desab, this->luna_desab_dev, 4U);
 		if (!desab_registration.succeeded() ||
 		    this->uart_desab->book({115200U, nsDeSAB::config::uart_rx_ring_bytes,
-		                            nsDeSAB::config::uart_tx_ring_bytes}, this->luna) !=
+		                            nsDeSAB::config::uart_tx_ring_bytes, true}, this->luna) !=
 		        nsLunaPLC::nsCommunicationBuffer::ecUARTResult::ok)
 		{
 			this->luna->handleSystemMessage(ecSystemMessageCode::desab_setup_fatal,
@@ -152,9 +227,12 @@ public:
 		        this->desab_transport, *this->uart_desab, 4U,
 		        nsDeSAB::config::transport_decoded_frame_bytes, this->luna) !=
 		        nsDeSAB::ecLunaNetResult::ok ||
-		    this->main_network->addPeer("sensor", LUNA_DESAB_PEER_NET_ID) !=
+		    this->main_network->addPeer("e31b", LUNA_DESAB_PEER_NET_ID) !=
 		        nsDeSAB::ecLunaNetResult::ok ||
 		    this->main_network->addRoute(LUNA_DESAB_PEER_NET_ID, *this->desab_transport) !=
+		        nsDeSAB::ecLunaNetResult::ok ||
+		    this->main_network->bindService(
+		        nsL260009Status::desab_port, this->status_service) !=
 		        nsDeSAB::ecLunaNetResult::ok)
 		{
 			this->luna->handleSystemMessage(ecSystemMessageCode::desab_setup_fatal,
@@ -197,11 +275,27 @@ public:
 //		this->uart_desab.printf(buffer, 30, "Hallo Welt!");
 		if(cycle_slot == ecTaskQueue::processing)
 		{
+#if defined(LUNA_M4_FAULT_INJECTION)
+			const uint32_t command = luna_m4_test_command;
+			luna_m4_test_command = 0U;
+			if (command == 0x4c465431U) { k_panic(); }
+			if (command == 0x4c465432U) {
+			    (void)irq_lock();
+			    for (;;) { __asm__ volatile("nop"); }
+			}
+#endif
 			ms = this->luna->ms();
-			if(!((ms-2)%1000))
+			const uint32_t now = static_cast<uint32_t>(ms);
+			if (static_cast<int32_t>(now - this->next_diagnostics_ms) >= 0)
 			{
-				LOG_INF("Hallo Welt!");
-//				gpio_pin_toggle_dt(&this->led_info);
+				this->next_diagnostics_ms += 30000U;
+				const auto& desab = this->main_network->diagnostics();
+				const auto rpmsg = nsL260009Rpmsg::diagnostics();
+				LOG_INF("Status M4 rx=%u ack=%u nack=%u svc_drop=%u rpmsg=%u/%u qdrop=%u unavailable=%u senddrop=%u ready=%u",
+				    desab.packets_received, desab.ack_generated, desab.nack_generated,
+				    desab.service_overflow, rpmsg.sent, rpmsg.enqueued,
+				    rpmsg.queue_drops, rpmsg.unavailable_drops, rpmsg.send_drops,
+				    rpmsg.endpoint_ready ? 1U : 0U);
 			}
 		}
 	}//void
@@ -211,11 +305,17 @@ class cLunaApp : public nsLunaPLC::cLuna
 {
 public: 
 	cSPS			sps;
+	// Bridge owns no physical process outputs. Stopping its application callback
+	// ceases new status forwarding; existing fixed transport queues may drain.
+	ecShutdownResult Shutdown() noexcept override { return ecShutdownResult::complete; }
+	ecShutdownResult EmergencyStop() noexcept override { return ecShutdownResult::complete; }
+	bool MaintainSafe() noexcept override { return true; }
 
 	void board_setup() override
 	{
 		this->sps.setup(this);
-		this->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::processing, &this->sps, 50, 0);
+		auto* entry = this->scheduleManager.createEntry(nsLunaPLC::ecTaskQueue::processing, &this->sps, 50, 1U);
+		if (entry != nullptr) { entry->main_program_only = true; }
 	}
 };
 
@@ -225,8 +325,12 @@ cLunaApp LunaPLC_App;
 int main()
 {
 	m4_fault_info.marker = 0x4D41494E; /* "MAIN" */
+	nsL260009Rpmsg::start();
 	
-	LunaPLC_App.start();
+		LunaPLC_App.start();
+		/* The scheduler is the terminal owner of normal execution. */
+		k_panic();
+		CODE_UNREACHABLE;
 	
 //	__ASSERT(true, "main -> left SPS-Programm. Should never happen");
 /*	while (true)
@@ -278,7 +382,12 @@ static int debug_app(void)
     return 0;
 }
 
-extern "C" void k_sys_fatal_error_handler(
+/*
+ * Platform-specific register capture is kept separate from the system-wide
+ * Luna FATAL policy. The central handler invokes this hook before deciding
+ * between the configured permanent halt and automatic recovery.
+ */
+extern "C" void luna_platform_capture_fatal(
     unsigned int reason,
     const struct arch_esf *esf)
 {
@@ -301,9 +410,6 @@ extern "C" void k_sys_fatal_error_handler(
 
 	m4_fault_info.bfar = SCB->BFAR;
 	m4_fault_info.hfsr = SCB->HFSR;
-
-    while (true) {
-    }
 }
 
 SYS_INIT(debug_early, EARLY, 0);
