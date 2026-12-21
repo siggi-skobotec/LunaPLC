@@ -1,0 +1,98 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/dts-v1/;
+
+#include <nxp/mcx/nxp_mcxa346.dtsi>
+#include <zephyr/dt-bindings/led/led.h>
+#include "L260010_V10-pinctrl.dtsi"
+
+/ {
+	model = "Lüttgens Geschenk";
+	compatible = "luna,l260010-v10";
+
+	chosen {
+		zephyr,sram = &sram0;
+		zephyr,flash = &flash;
+		zephyr,flash-controller = &fmu;
+		zephyr,console = &lpuart0;
+	};
+
+	aliases {
+		led0 = &debug_led;
+		lunaplc-1khztimer = &ctimer0;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		debug_led: debug-led {
+			gpios = <&gpio1 15 GPIO_ACTIVE_HIGH>;
+		};
+	};
+};
+
+&cpu0 {
+	clock-frequency = <DT_FREQ_M(180)>;
+};
+
+&gpio1 {
+	status = "okay";
+};
+
+&ctimer0 {
+	status = "okay";
+};
+
+&lpuart0 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart0_default>;
+	pinctrl-names = "default";
+};
+
+&lpuart1 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&lpuart1_default>;
+	pinctrl-names = "default";
+};
+
+&lpi2c0 {
+	status = "okay";
+	clock-frequency = <I2C_BITRATE_STANDARD>;
+	pinctrl-0 = <&lpi2c0_default>;
+	pinctrl-names = "default";
+
+	/* Actual IC2 population. The schematic symbol still names ISL12022IBZ. */
+	bq32000: rtc@68 {
+		compatible = "ti,bq32000";
+		reg = <0x68>;
+	};
+};
+
+&edma0 {
+	status = "okay";
+};
+
+&lpspi0 {
+	status = "okay";
+	pinctrl-0 = <&lpspi0_default>;
+	pinctrl-names = "default";
+
+	/* MCXA346 DMA0 requests 15 (RX) and 16 (TX). Keep UART channels 0–3 free. */
+	dmas = <&edma0 4 15>, <&edma0 5 16>;
+	dma-names = "rx", "tx";
+
+	neopixel_strip: led-strip@0 {
+		compatible = "worldsemi,ws2812-spi";
+		reg = <0>;
+		/* WS2812B-V6. Round the request up to select the 90 MHz / 29 divider. */
+		spi-max-frequency = <3103449>;
+		bits-per-symbol = <4>;
+		spi-zero-frame = <0x8>;
+		spi-one-frame = <0xc>;
+		reset-delay = <300>;
+		chain-length = <450>;
+		color-mapping = <LED_COLOR_ID_GREEN LED_COLOR_ID_RED LED_COLOR_ID_BLUE>;
+	};
+};

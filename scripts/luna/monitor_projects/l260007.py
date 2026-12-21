@@ -7,6 +7,7 @@ from ..monitor_i18n import ui_message
 import time
 
 APPLICATION_ID = 0x26000740
+PROCESS_ID = 0x80
 # Poll faster than the MCU's one-second sample cadence. A nominal 1 s host
 # period plus serial-loop latency skips samples as the two clocks slip.
 # accept() keys live records by MCU second, so repeated replies count once.

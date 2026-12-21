@@ -11,7 +11,6 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/counter.h>
 #include <zephyr/drivers/watchdog.h>
-#include <zephyr/sys/printk.h>
 #include <zephyr/toolchain.h>
 #include <zephyr/sys/__assert.h>
 #include <cmsis_core.h>
@@ -80,12 +79,15 @@ nsLunaPLC::cLuna::cLuna() noexcept
 			  }, this)
 {}
 
+nsLunaPLC::cLuna::cLuna(sCoreIdentity id) noexcept : cLuna() { core_identity_=id; multicore_=true; }
+void nsLunaPLC::cLuna::completedCoreCycle() noexcept { if(auto* m=shared::instance())m->completed(); }
+
 uint64_t nsLunaPLC::cLuna::ms() const
 {
 	/* Cortex-M cannot read a 64-bit value atomically.  The timer ISR uses the
 	 * same tiny interrupt critical section for the sole write. */
 	const unsigned int key = irq_lock();
-	const uint64_t value = this->_ms;
+	const uint64_t value = shared::instance() ? shared::instance()->time() : this->_ms;
 	irq_unlock(key);
 	return value;
 }
@@ -93,7 +95,7 @@ uint64_t nsLunaPLC::cLuna::ms() const
 void nsLunaPLC::cLuna::__inc_ms()
 {
 	const unsigned int key = irq_lock();
-	++this->_ms;
+	if(auto* m=shared::instance()) { m->tick(); shared::signalTick(); } else { ++this->_ms; }
 	irq_unlock(key);
 }
 
@@ -102,6 +104,7 @@ bool nsLunaPLC::cLuna::configureMonitor(
 	const nsMonitor::sLunaMonitorConfig& config,
 	const nsMonitor::sLunaMonitorSystemSetup& setup) noexcept
 {
+    monitor_session_=setup.target_session_id;
 	if (monitor_task_registered_ || !monitor_manager_.configure(channel, config) ||
 	    !monitor_services_.setup(setup))
 	{ return false; }
@@ -280,7 +283,7 @@ void nsLunaPLC::cLuna::setup()
 	if(usb_ok)
 	{
 		(void) waitForTerminalDTR(K_MSEC(1500));
-		printk("Luna USB terminal active\n");
+		LOG_INF("Luna USB terminal active\n");
 	}//*/
 
 	////////////////////////////////////////////////////	
@@ -288,7 +291,11 @@ void nsLunaPLC::cLuna::setup()
 	// The cLuna instance is passed as the system callback object so that the
 	// scheduler root entries can call OS-level hooks for FastRun, Input,
 	// Processing and Output.
-	this->scheduleManager.init(this);
+	if(multicore_ && !shared::initialize(core_identity_)) {
+        handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,"Core registration/version failed",core_identity_.number,0);
+    }
+    if(!setupRtcRuntime())handleSystemMessage(ecSystemMessageCode::memory_out_of_memory_fatal,"RTC User-Memory setup failed",0,0);
+    this->scheduleManager.init(this);
 
 	if (this->network_container_.configure(nsDeSAB::config::network_capacity, this) !=
 	    nsDeSAB::ecLunaNetResult::ok ||
@@ -303,9 +310,14 @@ void nsLunaPLC::cLuna::setup()
 	// Constom Board Setup 
 	LOG_INF("Starte Boardsetup");
 	this->board_setup();
+    if(rtc_) { // Apps may bind a hardware source; otherwise the fixed service uses ms.
+        (void)rtc_->bind(nullptr,nullptr);
+    }
+    shared::sealUserStorage();
 
 	/* No global topology mutation is permitted once SPS runtime begins. */
 	this->sealSetupInfrastructure();
+    if(!shared::awaitReady())handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,"Core setup agreement failed",0,0);
 
 }
 
@@ -356,6 +368,7 @@ void nsLunaPLC::cLuna::main_1kHz_timer_loop()
 
 void nsLunaPLC::cLuna::__watchdog_reset()
 {
+    if (shared::instance() && !shared::instance()->isMain()) return;
     if (!mcu().feedWatchdog(this->ms()))
     {
         this->handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,
@@ -377,6 +390,13 @@ void nsLunaPLC::cLuna::onTaskManagerCycle(
     switch (task_queue)
     {
         case nsLunaPLC::ecTaskQueue::fast_run:
+            if(auto* m=shared::instance()) {
+                m->supervise();
+                if(m->fatal())handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,"Global multicore FATAL",m->fatal(),core_identity_.number);
+                m->expireRequests();
+                sSystemMessage message{}; if(m->receive(message)==ecSharedResult::ok)onCoreMessage(message);
+                if(m->fatal())handleSystemMessage(ecSystemMessageCode::device_required_setup_fatal,"Global multicore FATAL",m->fatal(),core_identity_.number);
+            }
 			if (const uint32_t fatal = this->irq_fatal_code_.exchange(0U,
 			        std::memory_order_acq_rel); fatal != 0U)
 			{
@@ -385,7 +405,7 @@ void nsLunaPLC::cLuna::onTaskManagerCycle(
 				    "IRQ-latched fatal communication invariant",
 				    static_cast<int>(this->irq_fatal_detail_.load(std::memory_order_relaxed)), 0);
 			}
-			this->network_container_.process1kHz(static_cast<uint32_t>(this->_ms));
+			if(!shared::instance() || shared::instance()->isMain()) this->network_container_.process1kHz(static_cast<uint32_t>(ms()));
 			//this->onFastRunHook();
             if(!(this->_ms % 1000))
 			{
@@ -396,10 +416,12 @@ void nsLunaPLC::cLuna::onTaskManagerCycle(
 			break;
 
         case nsLunaPLC::ecTaskQueue::input:
+            if(auto* m=shared::instance())m->applyRequests();
             //this->onInputPhaseHook();
             break;
 
         case nsLunaPLC::ecTaskQueue::processing:
+            processRtc();
             if (operatingProgram() == ecOperatingProgram::shutdown) {
                 operating_program_.reportResult(Shutdown());
             } else if (operatingProgram() == ecOperatingProgram::emergency_stop) {
@@ -666,4 +688,59 @@ void nsLunaPLC::cLuna::latchUartRxOverrunFromIrq(uint16_t hardware_instance) noe
     this->irq_fatal_code_.store(
         static_cast<uint32_t>(ecSystemMessageCode::desab_uart_rx_overrun_fatal),
         std::memory_order_release);
+}
+
+
+bool nsLunaPLC::cLuna::setupRtcRuntime() noexcept {
+    auto* manager=shared::instance();
+    if(manager && !manager->isMain()) {
+        for(unsigned i=0;i<100;++i) {
+            auto r=manager->find("/system/rtc/report",0x52544301U,rtc_report_entry_);
+            if(r==ecSharedResult::ok)return true;
+            if(r!=ecSharedResult::busy && r!=ecSharedResult::invalid)return false;
+            k_msleep(1);
+        }
+        return false;
+    }
+    auto* storage=shared::allocateUserStorage("/system/rtc/state",0x52544302U,sizeof(nsRTC::sRtcState));
+    auto* facade=shared::allocateUserStorage("/system/rtc/owner",0x52544303U,sizeof(nsRTC::cLunaRtc));
+    if(!storage || !facade)return false;
+    auto* state=new(storage) nsRTC::sRtcState{};
+    rtc_=new(facade) nsRTC::cLunaRtc(*state);
+    if(manager && manager->reserve("/system/rtc/report",0x52544301U,manager->number(),shared::configuredCoreMask(),
+        sizeof(nsRTC::sRtcSnapshot),rtc_report_entry_)!=ecSharedResult::ok)return false;
+    return true;
+}
+bool nsLunaPLC::cLuna::rtcSnapshot(nsRTC::sRtcSnapshot& out) noexcept {
+    if(rtc_){out=rtc_->snapshot();return true;}
+    auto* m=shared::instance();return m && m->read(rtc_report_entry_,&out,sizeof(out))==ecSharedResult::ok;
+}
+void nsLunaPLC::cLuna::processRtc() noexcept {
+    if(!rtc_)return;
+    rtc_->process(ms(),operatingProgram()==ecOperatingProgram::main_loop);
+    const auto& report=rtc_->snapshot();
+    if(auto* m=shared::instance())(void)m->write(rtc_report_entry_,&report,sizeof(report));
+    if(report.oscillator_failed && !previous_rtc_oscillator_failed_)
+        handleSystemMessage(ecSystemMessageCode::realtime_clock_invalid_error,"RTC oscillator failure",0,0);
+    previous_rtc_oscillator_failed_=report.oscillator_failed;
+    nsRTC::sCorrection event;
+    if(rtc_->popCorrection(event)) {
+        handleSystemMessage(ecSystemMessageCode::realtime_clock_jump_warning,"RTC correction",event.sequence,static_cast<int>(event.source));
+        LOG_WRN("RTC boot=%u event=%u ms=%llu before=%lld after=%lld delta=%lld correction=%lld source=%u",
+            monitor_session_,event.sequence,(unsigned long long)event.ms,(long long)event.before,(long long)event.after,
+            (long long)event.delta,(long long)event.total,unsigned(event.source));
+    }
+    if(report.source_error!=previous_rtc_error_ && report.source_error!=nsRTC::ecResult::busy) {
+        previous_rtc_error_=report.source_error;
+        if(report.source_error!=nsRTC::ecResult::ok)
+            LOG_WRN("RTC source status=%u ms=%llu",unsigned(report.source_error),(unsigned long long)ms());
+    }
+    if(report.battery && (report.battery_report.state!=previous_battery_ || report.battery_report.error!=previous_battery_error_)) {
+        previous_battery_error_=report.battery_report.error;
+        if(report.battery_report.state!=nsRTC::ecBatteryState::good || previous_battery_error_!=nsRTC::ecResult::ok)
+            handleSystemMessage(ecSystemMessageCode::realtime_clock_battery_warning,"RTC battery",int(report.battery_report.state),int(previous_battery_error_));
+        previous_battery_=report.battery_report.state;
+        LOG_INF("RTC battery state=%u mV=%u load_mV=%u error=%u ms=%llu",unsigned(previous_battery_),
+            report.battery_report.unloaded_mv,report.battery_report.loaded_mv,unsigned(report.battery_report.error),(unsigned long long)ms());
+    }
 }

@@ -41,7 +41,7 @@ BOOTSTRAP_VERSION = "0.2.3"
 BOOTSTRAP_API = 2
 STATE_SCHEMA = 1
 
-LUNARTOS_VERSION = "0.1.1"
+LUNA_PLC_VERSION = "0.1.3"
 LUNA_MANAGEMENT_VERSION = "0.1"
 
 MIN_PYTHON = (3, 10)
@@ -95,14 +95,14 @@ class Options:
 
 
 def print_banner() -> None:
-    """Print the user-facing LunaRTOS identification once per invocation."""
+    """Print the user-facing Luna-PLC identification once per invocation."""
     if os.environ.get("LUNA_BOOTSTRAP_BANNER_SHOWN") == "1":
         return
     print(
-        f"LunaRTOS v{LUNARTOS_VERSION} by SkoBoTec UG - "
+        f"Luna-PLC v{LUNA_PLC_VERSION} by SkoBoTec UG - "
         f"Luna Management Script v{LUNA_MANAGEMENT_VERSION}"
     )
-    print("luna.py -h or luna.py --help for more details")
+    print("luna.py --help for Bootstrap options and commands")
     print(flush=True)
 
 
@@ -263,71 +263,108 @@ def ensure_config_file(options: Options) -> None:
 # ---------------------------------------------------------------------------
 
 
+# Keep these examples available when luna.py is used in an empty workspace.
+COMMAND_HELP = (
+    ("list", "List usable Luna boards", "--refresh"),
+    ("info", "Show details and build targets for a board", "L260007_V40"),
+    ("build", "Build firmware for a board target", "L260007_V40 MCXA156_0 C0_M33F"),
+    ("flash", "Flash the last build or an explicitly selected target", ""),
+    ("flash-file", "Program a prepared Intel HEX with LinkServer",
+     "firmware.full.hex --device MCXA156 --dry-run"),
+    ("monitor", "Open the local UART monitor", "/dev/ttyUSB0 --open-browser"),
+    ("monitor-test", "Check an active monitor over HTTP", "--duration 30"),
+    ("update", "Preview a signed update over USB SMP. Use --apply to install.",
+     "/dev/ttyACM0 zephyr.signed.bin --public-key target.pem"),
+    ("export-update", "Verify and export a signed application image",
+     "build/C0_M33F/zephyr/zephyr.signed.bin --output firmware.signed.bin"),
+)
+
+
+def highlight_command(text: str) -> str:
+    if sys.stdout.isatty() and "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb":
+        return f"\x1b[33m{text}\x1b[0m"
+    return text
+
+
+def command_help() -> str:
+    lines = ["Luna commands"]
+    for command, description, arguments in COMMAND_HELP:
+        column_space = " " * (16 - len(command))
+        name = highlight_command(command)
+        lines.extend(("", f"  {name}{column_space}{description}"))
+        example = f"    ./luna.py {name} {arguments}".rstrip()
+        lines.append(example)
+    lines.extend((
+        "",
+        "Use --help after a command to see its options.",
+        f"  ./luna.py {highlight_command('build')} --help",
+    ))
+    return "\n".join(lines)
+
+
 def parse_options(argv: Sequence[str], script: Path) -> Options | int:
     parser = argparse.ArgumentParser(
         prog=script.name,
-        usage="%(prog)s [bootstrap options] [command [arguments ...]]",
+        usage=f"%(prog)s [bootstrap options] {highlight_command('[command [arguments ...]]')}",
         add_help=False,
         allow_abbrev=False,
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description=(
-            "Prepare the LunaRTOS workspace and pass the requested command to "
-            "the Luna manager stored in the LunaRTOS repository."
+            "Prepare the Luna-PLC workspace and pass the requested command to "
+            "the Luna manager."
         ),
         epilog=(
-            "Bootstrap options must precede the Luna command. All remaining "
-            "arguments are passed unchanged to the Luna manager.\n\n"
-            "Examples:\n"
-            "  ./luna.py build L260009_V10 N947A C0 default\n"
-            "  ./luna.py --offline build\n"
-            "  ./luna.py --bootstrap-only"
+            "Place Bootstrap options before the Luna command.\n"
+            f"Run ./{script.name} --help {highlight_command('commands')} for commands and examples."
         ),
     )
-    parser.add_argument(
+    bootstrap_options = parser.add_argument_group("Bootstrap options")
+    bootstrap_options.add_argument(
         "-h",
+        "-help",
         "--help",
         "--bootstrap-help",
         dest="show_help",
         action="store_true",
         help="show this help message and exit",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--workspace",
         type=Path,
         metavar="PATH",
-        help="use PATH as LunaRTOS workspace (default: directory containing luna.py)",
+        help="use PATH as the workspace (default: directory containing luna.py)",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--offline",
         action="store_true",
-        help="disable all network access",
+        help="run bootstrap offline using the workspace and dependencies already installed",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--no-update-check",
         action="store_true",
-        help="skip the periodic LunaRTOS update check",
+        help="skip the repository update check even if forced",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--force-update-check",
         action="store_true",
-        help="perform the LunaRTOS update check now",
+        help="check for repository updates now, overriding the usual check interval",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--no-bootstrap-update",
         action="store_true",
         help="do not replace luna.py from the repository reference copy",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--bootstrap-only",
         action="store_true",
         help="prepare the workspace without starting the Luna manager",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--bootstrap-version",
         action="store_true",
         help="print bootstrap version information and exit",
     )
-    parser.add_argument(
+    bootstrap_options.add_argument(
         "--verbose-bootstrap",
         action="store_true",
         help="show commands and additional bootstrap diagnostics",
@@ -342,7 +379,10 @@ def parse_options(argv: Sequence[str], script: Path) -> Options | int:
     manager_args = values.manager_args
 
     if values.show_help:
-        parser.print_help()
+        if manager_args == ["commands"]:
+            print(command_help())
+        else:
+            parser.print_help()
         return 0
     if values.bootstrap_version:
         print(f"Luna bootstrap {BOOTSTRAP_VERSION} (API {BOOTSTRAP_API})")

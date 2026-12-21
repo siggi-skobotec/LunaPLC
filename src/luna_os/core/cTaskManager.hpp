@@ -1,5 +1,6 @@
 /*
  * cTaskManager.hpp
+ * Project: Luna-PLC 0.1.3; Iteration: 2
  *
  *  Created on: 16.06.2026
  *      Author: skoda
@@ -9,6 +10,7 @@
 #define LUNA_OS_CORE_CTASKMANAGER_HPP_
 
 #include <stdint.h>
+#include "cHfTick.hpp"
 #include <array>
 #include <atomic>
 #include <zephyr/kernel.h>
@@ -52,6 +54,8 @@ namespace nsLunaPLC
 		l260007_application = 0x1000U,
 		l260009_e31b_application = 0x1100U,
 		l260009_m4_application = 0x1101U,
+        l260009_n947_application = 0x1102U,
+		l260010_application = 0x1200U,
 	};
 
 	struct sTaskRuntimeWindow
@@ -604,6 +608,10 @@ namespace nsLunaPLC
 		void advanceMainPhase(cLuna* luna);
 		
 		uint32_t	ticks_per_ms = 0;
+        uint32_t ticks_per_irq_ = 0;
+        cHfTick hf_tick_;
+        bool hf_started_ = false;
+        std::atomic<bool> hf_actions_enabled_{false};
 		
 		uint32_t	next_tick = 0;
 		
@@ -700,6 +708,15 @@ namespace nsLunaPLC
 			cvCycleCallback* system_task
 		);
 		
+        /** Setup-only prepared ISR actions. Contexts must outlive the runtime.
+         * Activation is explicit; disable before Shutdown/SAFE and establish safe
+         * outputs outside this ISR. Timer frequency comes from mcu_parameter.h.
+         */
+        bool configureHfActions(const cHfTick::Action* actions, std::size_t count) noexcept;
+        void enableHfActions(bool enabled) noexcept {
+            hf_actions_enabled_.store(enabled, std::memory_order_release);
+        }
+
 		void config_mcu(
 			const struct device 		*timer,
 			ecTimerMode 				 timer_mode

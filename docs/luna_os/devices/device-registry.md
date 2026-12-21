@@ -2,6 +2,15 @@
 
 Status: canonical device-registration guideline
 
+Accepted multicore extension (not yet implemented):
+[shared device identity](../multicore.md#6-mcu-wide-namespace-devices-and-booking)
+adds one hardware owner core and setup-defined permitted client cores. Registry
+representatives on clients bind to the same device identity without acquiring
+hardware ownership. The existing exact-object rules apply to each local binding;
+a shared namespace identity need not have the same C++ pointer on every core.
+This is an explicit qualification of the local-only representation model below,
+not authorization for independently configured duplicate hardware owners.
+
 ## Purpose
 
 This document defines how hardware and virtual resources become stable,

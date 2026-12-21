@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+
+config BOARD_L260010_V10
+	select SOC_MCXA346
+	select SOC_PART_NUMBER_MCXA346VLL
+	select BOARD_EARLY_INIT_HOOK

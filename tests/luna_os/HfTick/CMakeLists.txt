@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+cmake_minimum_required(VERSION 3.20.0)
+project(luna_hf_tick_tests LANGUAGES CXX)
+enable_testing()
+add_executable(luna_hf_tick_test cHfTickTest.cpp)
+target_compile_features(luna_hf_tick_test PRIVATE cxx_std_17)
+target_include_directories(luna_hf_tick_test PRIVATE ../../../src)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(luna_hf_tick_test PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME luna_hf_tick_test COMMAND luna_hf_tick_test)

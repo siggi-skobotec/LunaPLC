@@ -5,6 +5,7 @@ import queue
 import secrets
 import threading
 from .firmware_update import preview, transfer
+from .firmware_bundle import MAX_BUNDLE_BYTES
 
 
 class FirmwareUpdateActor:
@@ -26,7 +27,8 @@ class FirmwareUpdateActor:
             return copy.deepcopy(self.state)
 
     def stage(self, data, expert=False):
-        if not isinstance(data, bytes) or not 32 <= len(data) <= 2*1024*1024:
+        limit = MAX_BUNDLE_BYTES if isinstance(data, bytes) and data.startswith(b"PK") else 2 * 1024 * 1024
+        if not isinstance(data, bytes) or not 32 <= len(data) <= limit:
             raise ValueError("invalid_image_size")
         with self.lock:
             if self.busy:

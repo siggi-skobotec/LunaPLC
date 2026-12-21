@@ -34,7 +34,7 @@ physical UART as well. No Python source change is required for this mapping.
 
 ## Delivery files
 
-Files are archived in `temp/releases/L260007_V40_V14_usb-update-only_20260909/`:
+Files are archived in workspace `temp/releases/L260007_V40_V14_usb-update-only_20260909/`:
 
 * `L260007_V40_V14_usb-update-only.signed.bin`: signed application, USB upload.
 * `L260007_V40_V14_usb-update-only.signed.hex`: signed application, slot 0; requires

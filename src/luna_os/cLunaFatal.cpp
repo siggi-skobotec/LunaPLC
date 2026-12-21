@@ -138,6 +138,7 @@ extern "C" FUNC_NORETURN void k_sys_fatal_error_handler(
         retained_record.uptime_ms = static_cast<uint64_t>(k_uptime_get());
     }
     luna_platform_capture_fatal(reason, esf);
+    nsLunaPLC::shared::fatal(reason);
     luna_platform_enter_failsafe();
 
 #if defined(LUNA_FATAL_RECOVERY_HOST_SUPERVISED) && LUNA_FATAL_RECOVERY_HOST_SUPERVISED

@@ -108,6 +108,9 @@ class SmpClient:
 
 
 def preview(port: str, data: bytes, public_key: bytes, expert=False):
+    if data.startswith(b"PK"):
+        from .firmware_set_update import preview as set_preview
+        return set_preview(port, data, public_key, expert)
     image = inspect_image(data, public_key)
     client = SmpClient(port)
     try:
@@ -122,6 +125,10 @@ def preview(port: str, data: bytes, public_key: bytes, expert=False):
 
 def transfer(port: str, data: bytes, public_key: bytes, expected: dict, *, expert=False,
              progress=lambda state, detail: None, cancelled=lambda: False):
+    if data.startswith(b"PK"):
+        from .firmware_set_update import transfer as set_transfer
+        return set_transfer(port, data, public_key, expected, expert=expert,
+                            progress=progress, cancelled=cancelled)
     image = inspect_image(data, public_key)
     if image.sha256 != expected["image"]["sha256"]:
         raise ImageError("preview_image_changed")
@@ -203,7 +210,8 @@ def main(argv=None):
     parser.add_argument("--apply", action="store_true", help="otherwise inspect only")
     args = parser.parse_args(argv)
     with args.image.open("rb") as source:
-        data = source.read(2 * 1024 * 1024 + 1)
+        from .firmware_bundle import MAX_BUNDLE_BYTES
+        data = source.read(MAX_BUNDLE_BYTES + 1)
     key = args.public_key.read_bytes()
     result = preview(args.port, data, key, args.expert)
     print(json.dumps(result, indent=2))

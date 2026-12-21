@@ -90,8 +90,8 @@ Restore `0`, rebuild and flash before normal observation. These tests qualify
 the controlled and kernel-exception paths, not arbitrary memory corruption.
 
 `scripts/luna/monitor_uart_test.py PORT --mode stability --duration 180
---output temp/result.json` captures samples and observed counter increments.
-`scripts/luna/pit_report.py temp/result.json` summarizes them. For panic source
+--output ../temp/result.json` captures samples and observed counter increments.
+`scripts/luna/pit_report.py ../temp/result.json` summarizes them. For panic source
 locations add `--elf MATCHING.elf --addr2line TOOLCHAIN/arm-zephyr-eabi-addr2line`.
 Archive the corresponding ELF; source/config build identities are checked
 before symbolization. Zero observed events are not a formal worst-case proof.

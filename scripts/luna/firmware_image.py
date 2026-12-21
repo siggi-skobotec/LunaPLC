@@ -25,6 +25,8 @@ class FirmwareImage:
     size: int
     sha256: str
     signature_verified: bool
+    # Protected full-build cohort; absent on historical/core-only images.
+    cohort: str | None = None
 
 
 def _tlvs(data: bytes, start: int, magic: int) -> tuple[dict[int, bytes], int]:
@@ -80,8 +82,13 @@ def inspect_image(data: bytes, public_key_pem: bytes | None = None) -> FirmwareI
         raise ImageError("Unexpected padding, trailer or combined factory image")
     # The current policy accepts only native CID + Luna metadata in protection,
     # and SHA256/RSA2048-PSS with key hash outside it. Fail closed on extensions.
-    if set(signed) != {0x75, 0xA0} or set(unsigned) != {0x01, 0x10, 0x20}:
+    if set(signed) not in ({0x75, 0xA0}, {0x75, 0xA0, 0xA1}) or set(unsigned) != {0x01, 0x10, 0x20}:
         raise ImageError("Unsupported metadata or signature suite")
+    cohort = None
+    if 0xA1 in signed:
+        if len(signed[0xA1]) != 32 or any(c not in b"0123456789abcdef" for c in signed[0xA1]):
+            raise ImageError("Invalid firmware set cohort")
+        cohort = signed[0xA1].decode("ascii")
     if len(signed[0x75]) != 16 or not 1 <= len(signed[0xA0]) <= 2048:
         raise ImageError("Invalid identity size")
     if len(unsigned[0x01]) != 32 or len(unsigned[0x10]) != 32 or len(unsigned[0x20]) != 256:
@@ -124,7 +131,7 @@ def inspect_image(data: bytes, public_key_pem: bytes | None = None) -> FirmwareI
     except (ValueError, TypeError, KeyError, UnicodeError, RecursionError) as exc:
         raise ImageError("Invalid Luna metadata") from exc
     version = struct.unpack_from("<BBHI", data, 20)
-    return FirmwareImage(version, metadata, len(data), hashlib.sha256(data).hexdigest(), verified)
+    return FirmwareImage(version, metadata, len(data), hashlib.sha256(data).hexdigest(), verified, cohort)
 
 
 def compatibility(image: FirmwareImage, target: dict, *, expert: bool = False) -> tuple[bool, str]:

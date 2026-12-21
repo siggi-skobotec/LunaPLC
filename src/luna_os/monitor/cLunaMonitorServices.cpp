@@ -121,6 +121,28 @@ void cLunaMonitorCoreService::handlePacket(const sLunaMonitorPacketView& packet)
             { mcu_request_.store(packet.sender_sequence, std::memory_order_release); }
             else { ++diagnostics_.invalid_packets; }
             break;
+        case CoreSubId::rtc_request:
+            if(packet.payload.size==0)rtc_request_.store(packet.sender_sequence,std::memory_order_release);
+            else ++diagnostics_.invalid_packets;
+            break;
+        case CoreSubId::rtc_set:
+        case CoreSubId::rtc_acknowledge_fault:
+        {
+            const bool acknowledge=packet.sub_id==CoreSubId::rtc_acknowledge_fault;
+            if(packet.payload.size!=(acknowledge?8U:16U) || rtc_set_pending_ || rtc_ack_pending_) {++diagnostics_.invalid_packets;break;}
+            rtc_acknowledge_fault_=acknowledge;
+            rtc_set_target_=readLe32(packet.payload.data);
+            rtc_set_host_=readLe32(packet.payload.data+4);
+            rtc_set_timestamp_=acknowledge?0:static_cast<int64_t>(uint64_t(readLe32(packet.payload.data+8)) |
+                (uint64_t(readLe32(packet.payload.data+12))<<32));
+            rtc_set_sequence_=packet.sender_sequence;
+            rtc_deadline_ms_=luna_.ms()+3000;
+            rtc_set_result_=static_cast<uint8_t>(nsRTC::ecResult::invalid);
+            if(rtc_set_target_==setup_.target_session_id && rtc_set_host_==manager_.hostSessionId() &&
+               acceptHostSequence(rtc_set_host_,packet.sender_sequence))rtc_set_pending_=true;
+            else rtc_ack_pending_=true;
+            break;
+        }
         case CoreSubId::host_heartbeat:
             if (packet.payload.size != 7U) { ++diagnostics_.invalid_packets; break; }
             {
@@ -147,6 +169,7 @@ void cLunaMonitorCoreService::process(uint32_t now_ms) noexcept
     // At most one frame per callback, including simultaneous host requests.
     if (manager_.pendingFlowEvent() != ecLunaMonitorFlowEvent::none)
     { processFlowControl(); return; }
+    if(rtc_set_pending_ || rtc_ack_pending_) {processRtcSet();return;}
     const uint32_t manifest = manifest_request_.exchange(UINT32_MAX, std::memory_order_acq_rel);
     if (manifest != UINT32_MAX) { publishManifest(static_cast<uint16_t>(manifest)); return; }
     const uint32_t identity = identity_request_.exchange(UINT32_MAX, std::memory_order_acq_rel);
@@ -154,7 +177,52 @@ void cLunaMonitorCoreService::process(uint32_t now_ms) noexcept
     const uint32_t metadata = metadata_request_.exchange(UINT32_MAX, std::memory_order_acq_rel);
     if (metadata != UINT32_MAX) { publishMetadata(static_cast<uint16_t>(metadata)); return; }
     const uint32_t mcu = mcu_request_.exchange(UINT32_MAX, std::memory_order_acq_rel);
-    if (mcu != UINT32_MAX) { publishMcu(static_cast<uint16_t>(mcu)); }
+    if (mcu != UINT32_MAX) { publishMcu(static_cast<uint16_t>(mcu)); return; }
+    const auto rtc=rtc_request_.exchange(UINT32_MAX,std::memory_order_acq_rel);
+    if(rtc!=UINT32_MAX)publishRtc(static_cast<uint16_t>(rtc));
+}
+
+void cLunaMonitorCoreService::processRtcSet() noexcept {
+    if(luna_.ms()>rtc_deadline_ms_){rtc_set_pending_=false;rtc_ack_pending_=false;return;}
+    if(rtc_set_pending_) {
+        nsRTC::sRtcSnapshot snapshot;
+        auto result=nsRTC::ecResult::invalid;
+        if(luna_.rtc() && luna_.rtcSnapshot(snapshot) && snapshot.hardware &&
+           rtc_set_target_==setup_.target_session_id && rtc_set_host_==manager_.hostSessionId()){
+            if(rtc_acknowledge_fault_){luna_.rtc()->acknowledgeFault();result=nsRTC::ecResult::ok;}
+            else result=luna_.rtc()->set(rtc_set_timestamp_,nsRTC::ecSource::manual_monitor,luna_.ms());
+        }
+        if(result==nsRTC::ecResult::busy)return;
+        rtc_set_pending_=false;
+        rtc_set_result_=static_cast<uint8_t>(result);rtc_ack_pending_=true;
+    }
+    std::array<uint8_t,20> payload{};cWriter w(payload.data(),payload.size());
+    w.u16(rtc_set_sequence_);w.u8(1);w.u8(rtc_set_result_);w.u32(rtc_set_target_);w.u32(rtc_set_host_);w.u64(rtc_set_timestamp_);
+    auto r=manager_.tryPublish(processId(),CoreSubId::rtc_set_result,{payload.data(),w.size()});
+    countPublish(r,diagnostics_);
+    if(r==ecLunaMonitorTxResult::accepted)rtc_ack_pending_=false;
+}
+void cLunaMonitorCoreService::publishRtc(uint16_t sequence) noexcept {
+    nsRTC::sRtcSnapshot r;if(!luna_.rtcSnapshot(r))return;
+    nsRTC::cDateTime d;
+    const auto conversion=r.quality==nsRTC::ecQuality::uninitialized?nsRTC::ecResult::invalid:
+        nsRTC::fromTimestamp(r.timestamp,r.zone,d);
+    std::array<uint8_t,256> payload{};cWriter w(payload.data(),payload.size());
+    w.u16(sequence);w.u8(1);w.u8(r.hardware | (r.battery<<1) | (r.seconds_irq<<2) |
+                              (r.oscillator_failed<<3) | (r.fault_unacknowledged<<4));
+    w.u8(static_cast<uint8_t>(r.quality));w.u8(static_cast<uint8_t>(r.source));w.u8(static_cast<uint8_t>(r.source_error));
+    w.u16(static_cast<uint16_t>(r.zone));w.u32(r.generation);w.u64(r.sampled_ms);w.u64(r.timestamp);w.u64(r.correction);
+    w.u64(r.last_source_ms);w.u64(r.last_tick_ms);w.u32(r.corrections);w.u32(r.dropped_events);
+    w.u16(d.year);w.u8(d.month);w.u8(d.day);w.u8(d.hour);w.u8(d.minute);w.u8(d.second);w.u8(d.weekday);
+    w.u32(d.utc_offset);w.u8(d.daylight_saving);w.u8(static_cast<uint8_t>(conversion));
+    const auto& b=r.battery_report;
+    w.u8(static_cast<uint8_t>(r.battery?b.state:nsRTC::ecBatteryState::unknown));
+    w.u8(static_cast<uint8_t>(b.reason));w.u8(static_cast<uint8_t>(b.error));
+    w.u8(b.voltage_valid | (b.load_valid<<1));w.u16(b.unloaded_mv);w.u16(b.loaded_mv);w.u64(b.measured_ms);
+    for(const char* text:{r.model,r.bus,r.battery_model}) {
+        const auto n=std::strlen(text);w.u8(n);w.bytes(reinterpret_cast<const uint8_t*>(text),n);
+    }
+    countPublish(manager_.tryPublish(processId(),CoreSubId::rtc_snapshot,{payload.data(),w.size()}),diagnostics_);
 }
 
 void cLunaMonitorCoreService::publishMcu(uint16_t sequence) noexcept

@@ -12,7 +12,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
-#include <zephyr/sys/printk.h>
 #include <zephyr/init.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/drivers/eeprom.h>
@@ -249,13 +248,13 @@ class cSPS: public cvCycleCallback, public nsL260009::vL260009MonitorOwner
 /*	float readMcuTemperature()
 	{
 	    if (!device_is_ready(mcu_temp_dev)) {
-	        printk("MCU temperature sensor not ready\n");
+	        LOG_INF("MCU temperature sensor not ready\n");
 	        return false;
 	    }
 
 	    int ret = sensor_sample_fetch(mcu_temp_dev);
 	    if (ret != 0) {
-	        printk("sensor_sample_fetch failed: %d\n", ret);
+	        LOG_INF("sensor_sample_fetch failed: %d\n", ret);
 	        return false;
 	    }
 
@@ -268,7 +267,7 @@ class cSPS: public cvCycleCallback, public nsL260009::vL260009MonitorOwner
 	    );
 
 	    if (ret != 0) {
-	        printk("sensor_channel_get failed: %d\n", ret);
+	        LOG_INF("sensor_channel_get failed: %d\n", ret);
 	        return false;
 	    }
 

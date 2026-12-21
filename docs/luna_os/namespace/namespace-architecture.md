@@ -2,6 +2,17 @@
 
 Status: canonical namespace guideline
 
+Accepted multicore extension (initial N947 endpoint implementation; complete generic integration remains TODO): see
+[Shared memory and multicore ownership](../multicore.md#6-mcu-wide-namespace-devices-and-booking).
+The MCU-wide namespace keeps one logical structure in shared backing, with
+stable object/type identities resolved through local per-core bindings. Current
+raw object/type pointers must not simply be relocated across firmware images.
+The local heap implementation is pending migration.
+[User-Memory](../user-memory.md) now requires all PLC-object backing to use
+the managed User-Memory, shared on multicore targets. Lookup remains typed,
+non-owning and allocation-free, and the tree is sealed before RUN. Core ownership
+and access/booking policy remain outside the generic namespace.
+
 ## Purpose
 
 This document defines the global LunaPLC namespace. Device registration and
@@ -231,9 +242,14 @@ symbolic-link traversal are not part of the initial namespace.
 
 ## 8. Memory model and sealing
 
-The namespace is constructed using checked Luna heap allocation during setup.
-A separate namespace arena is not required because entries are created once,
-never individually removed and remain valid until restart.
+The namespace is constructed during setup with checked, system-lifetime storage.
+Its MCU-wide structural data uses shared-safe identities/offsets as required by
+[Multicore](../multicore.md#6-mcu-wide-namespace-devices-and-booking); local C++
+bindings remain per image. PLC objects published through the namespace must use
+[User-Memory](../user-memory.md), including logically core-local PLC objects.
+The existing heap-backed namespace is an implementation migration item, not
+permission to bypass these placement rules. Entries are never individually
+removed and remain valid until restart.
 
 ```text
 Boot

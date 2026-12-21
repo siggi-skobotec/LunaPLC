@@ -1,6 +1,7 @@
 """Explicit project adapter registry; never import names supplied by the MCU."""
 from . import l260009
 from . import l260007
+from . import l260010
 import json
 from pathlib import Path
 
@@ -8,4 +9,4 @@ from pathlib import Path
 PROJECT_TITLES = {int(identifier, 0): key for identifier, key in
                  json.loads(Path(__file__).with_name("titles.json").read_text(encoding="utf-8")).items()}
 
-PROJECTS = {l260009.APPLICATION_ID: l260009, l260007.APPLICATION_ID: l260007}
+PROJECTS = {project.APPLICATION_ID: project for project in (l260007, l260009, l260010)}

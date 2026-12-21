@@ -25,6 +25,18 @@ This document describes the current target architecture.
 
 ## 1. Current implementation scope
 
+### Multicore scope revision, 2026-09-17
+
+The [first multicore work package](../development/shared-memory-work-order.md)
+keeps every DeSAB network, service and device on the logical main core. No
+remote-device packet bridge is implemented now. The earlier proposed shared RX/TX
+slots and independent physical transport worker are deferred; current central
+TX-pool ownership and processing rules below remain unchanged. A future bridge,
+if needed, is to be considered at router level in a separate design. LAN
+transport/framing/ports are not prerequisites for multicore qualification.
+
+
+
 The first productive DeSAB network is deliberately static:
 
 - all network domains are created during setup;

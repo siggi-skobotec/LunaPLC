@@ -1,5 +1,10 @@
 # USB monitor and firmware update implementation ledger
 
+**Historical v1 ledger.** Luna-PLC 0.1.3 now uses the shared
+[component-set USB protocol](firmware-set-update.md) on both N947 and A156.
+The A156 application adapter described below has been replaced. Its old layout
+and `.bin` examples describe the earlier release, not new provisioning.
+
 Status: **revision 14 implemented and hardware smoke-tested on L260007 MCXA156**.
 See the [revision 14 test report](l260007-rev14-usb-test.md) for successful tests,
 faults found during integration and remaining qualification limits. The older

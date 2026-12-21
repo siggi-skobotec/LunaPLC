@@ -1,0 +1,172 @@
+[
+  {
+    "id": 0,
+    "enum": "UTC",
+    "iana": "Etc/UTC"
+  },
+  {
+    "id": 1,
+    "enum": "Europe_Berlin",
+    "iana": "Europe/Berlin"
+  },
+  {
+    "id": 2,
+    "enum": "Europe_Paris",
+    "iana": "Europe/Paris"
+  },
+  {
+    "id": 3,
+    "enum": "Europe_Rome",
+    "iana": "Europe/Rome"
+  },
+  {
+    "id": 4,
+    "enum": "Europe_Madrid",
+    "iana": "Europe/Madrid"
+  },
+  {
+    "id": 5,
+    "enum": "Europe_Lisbon",
+    "iana": "Europe/Lisbon"
+  },
+  {
+    "id": 6,
+    "enum": "Europe_London",
+    "iana": "Europe/London"
+  },
+  {
+    "id": 7,
+    "enum": "Europe_Dublin",
+    "iana": "Europe/Dublin"
+  },
+  {
+    "id": 8,
+    "enum": "Europe_Amsterdam",
+    "iana": "Europe/Amsterdam"
+  },
+  {
+    "id": 9,
+    "enum": "Europe_Brussels",
+    "iana": "Europe/Brussels"
+  },
+  {
+    "id": 10,
+    "enum": "Europe_Luxembourg",
+    "iana": "Europe/Luxembourg"
+  },
+  {
+    "id": 11,
+    "enum": "Europe_Zurich",
+    "iana": "Europe/Zurich"
+  },
+  {
+    "id": 12,
+    "enum": "Europe_Vienna",
+    "iana": "Europe/Vienna"
+  },
+  {
+    "id": 13,
+    "enum": "Europe_Prague",
+    "iana": "Europe/Prague"
+  },
+  {
+    "id": 14,
+    "enum": "Europe_Warsaw",
+    "iana": "Europe/Warsaw"
+  },
+  {
+    "id": 15,
+    "enum": "Europe_Budapest",
+    "iana": "Europe/Budapest"
+  },
+  {
+    "id": 16,
+    "enum": "Europe_Copenhagen",
+    "iana": "Europe/Copenhagen"
+  },
+  {
+    "id": 17,
+    "enum": "Europe_Oslo",
+    "iana": "Europe/Oslo"
+  },
+  {
+    "id": 18,
+    "enum": "Europe_Stockholm",
+    "iana": "Europe/Stockholm"
+  },
+  {
+    "id": 19,
+    "enum": "Europe_Helsinki",
+    "iana": "Europe/Helsinki"
+  },
+  {
+    "id": 20,
+    "enum": "Europe_Tallinn",
+    "iana": "Europe/Tallinn"
+  },
+  {
+    "id": 21,
+    "enum": "Europe_Riga",
+    "iana": "Europe/Riga"
+  },
+  {
+    "id": 22,
+    "enum": "Europe_Vilnius",
+    "iana": "Europe/Vilnius"
+  },
+  {
+    "id": 23,
+    "enum": "Europe_Kyiv",
+    "iana": "Europe/Kyiv"
+  },
+  {
+    "id": 24,
+    "enum": "Europe_Bucharest",
+    "iana": "Europe/Bucharest"
+  },
+  {
+    "id": 25,
+    "enum": "Europe_Sofia",
+    "iana": "Europe/Sofia"
+  },
+  {
+    "id": 26,
+    "enum": "Europe_Athens",
+    "iana": "Europe/Athens"
+  },
+  {
+    "id": 27,
+    "enum": "Europe_Belgrade",
+    "iana": "Europe/Belgrade"
+  },
+  {
+    "id": 28,
+    "enum": "Europe_Istanbul",
+    "iana": "Europe/Istanbul"
+  },
+  {
+    "id": 29,
+    "enum": "Europe_Minsk",
+    "iana": "Europe/Minsk"
+  },
+  {
+    "id": 30,
+    "enum": "Europe_Moscow",
+    "iana": "Europe/Moscow"
+  },
+  {
+    "id": 31,
+    "enum": "Atlantic_Reykjavik",
+    "iana": "Atlantic/Reykjavik"
+  },
+  {
+    "id": 32,
+    "enum": "Atlantic_Canary",
+    "iana": "Atlantic/Canary"
+  },
+  {
+    "id": 33,
+    "enum": "Atlantic_Azores",
+    "iana": "Atlantic/Azores"
+  }
+]

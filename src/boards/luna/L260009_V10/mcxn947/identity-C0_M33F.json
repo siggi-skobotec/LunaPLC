@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "hardware_id": "L260009_V10",
+  "mcu": "N947a",
+  "core": "C0_M33F",
+  "layout": "mcxn947-dual-472k-offset-v1",
+  "class_uuid": "f54377aa-e035-595a-9a45-ee2d55ae76be",
+  "application_id": "L260009_V10",
+  "project_name": "N947 dual-core bring-up"
+}

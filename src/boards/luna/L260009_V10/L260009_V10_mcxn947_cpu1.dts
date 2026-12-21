@@ -1,0 +1,98 @@
+/* Luna-PLC 0.1.3; Iteration: 1; Created: 2026-09-14
+ * SPDX-FileCopyrightText: 2026 SkoBoTec UG
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/dts-v1/;
+#include <nxp/mcx/nxp_mcxn94x.dtsi>
+#include "mcxn947/memory.dtsi"
+/ {
+    model = "Luna L260009 V1.0 N947";
+    compatible = "luna,l260009-v10";
+    cpus { /delete-node/ cpu@0; };
+    chosen {
+        zephyr,flash = &flash;
+        zephyr,flash-controller = &fmu;
+        zephyr,sram = &core1_ram;
+        zephyr,code-partition = &slot2_partition;
+    };
+};
+
+&os_timer { status = "disabled"; };
+&systick { status = "okay"; };
+
+#include <nxp/mcx/MCXN947VDF-pinctrl.h>
+/ {
+    aliases { led0 = &info_led; };
+    leds { compatible = "gpio-leds"; info_led: info {
+        gpios = <&gpio4 2 GPIO_ACTIVE_HIGH>;
+        label = "INFO D8 (LED_PLC_WORK)";
+    }; };
+    chosen {
+        zephyr,console = &flexcomm0_lpuart0;
+        zephyr,shell-uart = &flexcomm0_lpuart0;
+        zephyr,ethernet = &enet_mac;
+    };
+};
+&pinctrl {
+    uart0_default: uart0_default { group0 {
+        pinmux = <FC0_P0_PIO0_4>, <FC0_P1_PIO0_5>;
+        input-enable;
+        drive-strength = "low";
+        slew-rate = "fast";
+    }; };
+    enet_default: enet_default {
+        mdio {
+            pinmux = <ENET0_MDIO_PIO1_3>;
+            /* Existing PCB has no external pull-up: bring-up workaround. */
+            bias-pull-up;
+            input-enable;
+            slew-rate = "fast";
+            drive-strength = "low";
+        };
+        signals {
+            pinmux = <ENET0_MDC_PIO1_2>, <ENET0_RXDV_PIO1_13>,
+                     <ENET0_RXD0_PIO1_14>, <ENET0_RXD1_PIO1_15>,
+                     <ENET0_RXER_PIO1_12>, <ENET0_TX_CLK_PIO1_4>,
+                     <ENET0_TXEN_PIO1_5>, <ENET0_TXD0_PIO1_6>,
+                     <ENET0_TXD1_PIO1_7>;
+            input-enable;
+            slew-rate = "fast";
+            drive-strength = "low";
+        };
+    };
+};
+&gpio0 { status = "okay"; };
+&gpio1 { status = "okay"; };
+&flexcomm0 { status = "okay"; };
+&flexcomm0_lpuart0 {
+    status = "okay";
+    current-speed = <115200>;
+    pinctrl-0 = <&uart0_default>;
+    pinctrl-names = "default";
+};
+&enet {
+    status = "okay";
+    pinctrl-0 = <&enet_default>;
+    pinctrl-names = "default";
+};
+&enet_mac {
+    status = "okay";
+    phy-connection-type = "rmii";
+    nxp,unique-mac;
+    phy-handle = <&lan8720>;
+};
+&enet_mdio {
+    status = "okay";
+    lan8720: ethernet-phy@0 {
+        compatible = "ethernet-phy";
+        reg = <0>;
+        reset-gpios = <&gpio1 17 GPIO_ACTIVE_LOW>;
+        reset-assert-duration-us = <1000>;
+        /* C69+C70 = 9.4 uF, R54 = 10 kohm. Allow settling at boot. */
+        reset-deassertion-timeout-ms = <500>;
+        default-speeds = "10BASE Half-Duplex", "10BASE Full-Duplex",
+                         "100BASE Half-Duplex", "100BASE Full-Duplex";
+    };
+};
+
+&gpio4 { status = "okay"; };

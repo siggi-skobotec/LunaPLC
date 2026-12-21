@@ -5,3 +5,4 @@ board:
   socs:
     - name: mcxe31b
     - name: mimx8mm6
+    - name: mcxn947

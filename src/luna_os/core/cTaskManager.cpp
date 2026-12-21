@@ -1,5 +1,6 @@
 /*
  * cTaskManager.cpp
+ * Project: Luna-PLC 0.1.3; Iteration: 2
  *
  *  Created on: 16.06.2026
  *      Author: skoda
@@ -7,6 +8,7 @@
 
 
 #include "cTaskManager.hpp"
+#include "mcu_parameter.h"
 #include "cPitDiagnostics.hpp"
 #include "luna_os/cLunaFatal.hpp"
 #include "luna_os/driver/zephyr/cUart.hpp"
@@ -30,8 +32,21 @@ namespace
 nsLunaPLC::cScheduleManager* runtime_scheduler = nullptr;
 nsLunaPLC::sPitDiagnostics pit_stats{};
 bool pit_ready = false;
+#if defined(LUNA_E31B_PIT_UART)
 uint32_t pit_previous = 0U;
-uint8_t pit_divider = 0U;
+#endif
+#ifndef LUNA_TIMER_IRQ_HZ
+#if defined(LUNA_E31B_PIT_UART)
+#define LUNA_TIMER_IRQ_HZ 10000U
+#else
+#define LUNA_TIMER_IRQ_HZ 1000U
+#endif
+#endif
+static_assert(LUNA_TIMER_IRQ_HZ >= 1000U && LUNA_TIMER_IRQ_HZ % 1000U == 0U,
+              "Hardware IRQ rate must be an integral multiple of 1 kHz");
+#if defined(LUNA_E31B_PIT_UART)
+static_assert(LUNA_TIMER_IRQ_HZ == 10000U, "E31B UART service requires 10 kHz");
+#endif
 
 const char* queueName(nsLunaPLC::ecTaskQueue queue) noexcept
 {
@@ -58,6 +73,8 @@ const char* nsLunaPLC::schedulerTaskName(ecSchedulerTaskId task_id) noexcept
 		case ecSchedulerTaskId::l260007_application: return "L260007 app";
 		case ecSchedulerTaskId::l260009_e31b_application: return "L260009 E31B app";
 		case ecSchedulerTaskId::l260009_m4_application: return "L260009 M4 app";
+        case ecSchedulerTaskId::l260009_n947_application: return "L260009 N947 app";
+		case ecSchedulerTaskId::l260010_application: return "L260010 app";
 		case ecSchedulerTaskId::invalid:
 		default: return "unknown";
 	}
@@ -70,16 +87,16 @@ nsLunaPLC::cScheduleEntry* nsLunaPLC::cScheduleEntry::runTask(ecTaskQueue task_q
 	switch(task_queue)
 	{
 		case ecTaskQueue::fast_run:
-			printk(" -=- Type: FastRUN  - requrst_id: %i -=- \n", this->callback_id);
+			LOG_INF(" -=- Type: FastRUN  - requrst_id: %i -=- \n", this->callback_id);
 			break;
 		case ecTaskQueue::input:
-			printk(" -=- Type: Input  - requrst_id: %i -=- \n", this->callback_id);
+			LOG_INF(" -=- Type: Input  - requrst_id: %i -=- \n", this->callback_id);
 			break;
 		case ecTaskQueue::processing:
-			printk(" -=- Type: Processing  - requrst_id: %i -=- \n", this->callback_id);
+			LOG_INF(" -=- Type: Processing  - requrst_id: %i -=- \n", this->callback_id);
 			break;
 		case ecTaskQueue::output:
-			printk(" -=- Type: Output  - requrst_id: %i -=- \n", this->callback_id);
+			LOG_INF(" -=- Type: Output  - requrst_id: %i -=- \n", this->callback_id);
 			break;
 	} //*/
 	
@@ -780,6 +797,12 @@ void nsLunaPLC::cScheduleManager::init(
 	this->next_main_entry = &this->tasklist_root_input;
 }
 
+bool nsLunaPLC::cScheduleManager::configureHfActions(
+    const cHfTick::Action* actions, std::size_t count) noexcept
+{
+    return timer_configured_ && !hf_started_ && hf_tick_.configure(LUNA_TIMER_IRQ_HZ, actions, count);
+}
+
 void nsLunaPLC::cScheduleManager::config_mcu(
 	const device 				*timer,
 	ecTimerMode 		 		 timer_mode
@@ -798,6 +821,7 @@ void nsLunaPLC::cScheduleManager::config_mcu(
 	this->timer_1khz_device = timer;
 	this->timer_mode = timer_mode;
 	this->timer_configured_ = true;
+    (void)hf_tick_.configure(LUNA_TIMER_IRQ_HZ);
 	
 }
 
@@ -956,7 +980,7 @@ void nsLunaPLC::cScheduleManager::prepareMainCycle(uint64_t now_ms, cLuna* luna)
 {
 	if (!this->frame_epoch_valid_)
 	{
-		this->frame_epoch_ms_ = now_ms;
+		this->frame_epoch_ms_ = shared::instance() ? now_ms - now_ms % 10U : now_ms;
 		this->frame_epoch_valid_ = true;
 		this->next_main_frame_index_ = 0U;
 	}
@@ -1007,6 +1031,7 @@ void nsLunaPLC::cScheduleManager::completeMainCycle(uint64_t now_ms, cLuna* luna
 	this->main_cycle_active_ = false;
 	this->next_main_entry = nullptr;
 	this->next_main_frame_index_ = completion_frame + 1U;
+	luna->completedCoreCycle();
 	luna->mcu().completedMainCycle(now_ms);
 	luna->__watchdog_reset();
 	luna->completeProgramCycle();
@@ -1052,7 +1077,7 @@ bool nsLunaPLC::cScheduleManager::firstSetup1kHzTimerInterrupt()
 	{
 		case ecTimerMode::DYNAMIC_TOP:
 			{
-				this->next_tick += this->ticks_per_ms;
+				this->next_tick += this->ticks_per_irq_;
 				const struct counter_alarm_cfg cfg = {
 					.callback = nsLunaPLC::cScheduleManager::timer1kHzCallback_DYNAMIC_TOP,
 				    .ticks = this->next_tick,
@@ -1073,13 +1098,8 @@ bool nsLunaPLC::cScheduleManager::firstSetup1kHzTimerInterrupt()
 		case ecTimerMode::PERIODIC_RELOAD:
 			{
 				struct counter_top_cfg top_cfg = {
-				    .ticks = counter_us_to_ticks(this->timer_1khz_device,
-#if defined(LUNA_E31B_PIT_UART)
-                                    100),
-#else
-                                    1000),
-#endif
-				    .callback = nsLunaPLC::cScheduleManager::timer1kHzCallback_PERIDIC_RELOAD,
+				    .ticks = this->ticks_per_irq_,
+                    .callback = nsLunaPLC::cScheduleManager::timer1kHzCallback_PERIDIC_RELOAD,
 				    .user_data = this,
 				    .flags = 0,
 				};
@@ -1103,7 +1123,14 @@ bool nsLunaPLC::cScheduleManager::firstSetup1kHzTimerInterrupt()
 
 void nsLunaPLC::cScheduleManager::setup1kHzTimer()
 {
-    int ret; 
+    int ret;
+    if (auto* m=shared::instance(); m && !m->isMain()) {
+        k_sem_init(&timer_1khz_sem,0,255);
+        shared::startTick([](void* p){ auto* self=static_cast<cScheduleManager*>(p);
+            self->last_timer_irq_cycle_.store(static_cast<uint32_t>(timing_counter_get()),std::memory_order_release);
+            k_sem_give(&self->timer_1khz_sem); },this);
+        return;
+    }
 	
     if ((this->timer_1khz_device == nullptr) || (this->timer_mode == nsLunaPLC::ecTimerMode::NO_INIT))
 	{
@@ -1144,12 +1171,15 @@ void nsLunaPLC::cScheduleManager::setup1kHzTimer()
         );
     }
 
-    if ((timer_frequency % 1000u) != 0u)
+    if (timer_frequency % LUNA_TIMER_IRQ_HZ != 0U || timer_frequency < LUNA_TIMER_IRQ_HZ)
     {
-        printk(
-            "LunaOS warning: timer frequency not cleanly divisible by 1000\n"
-        );
+        nsLunaPLC::sgLuna->handleSystemMessage(
+            ecSystemMessageCode::timer_1khz_invalid_frequency_fatal,
+            "Counter cannot represent configured HF cadence exactly", timer_frequency, LUNA_TIMER_IRQ_HZ);
+        return;
     }
+    ticks_per_irq_ = timer_frequency / LUNA_TIMER_IRQ_HZ;
+    hf_started_ = true;
 
 /*  const struct counter_top_cfg top_cfg =
     {
@@ -1194,7 +1224,7 @@ void nsLunaPLC::cScheduleManager::setup1kHzTimer()
         );
     }
 
-    printk(
+    LOG_INF(
         "LunaOS 1kHz scheduler timer started, ticks_per_ms=%u\n",
         ticks_per_ms
     );
@@ -1234,6 +1264,7 @@ void nsLunaPLC::cScheduleManager::schedulerLoop(
     pit_stats.frequency = this->runtime_frequency_hz_;
 	    this->setup1kHzTimer();
     pit_ready = true;
+    if(auto* m=shared::instance(); m && m->isMain())shared::startTick(nullptr,nullptr);
 	
     while (true)
     {
@@ -1251,7 +1282,7 @@ void nsLunaPLC::cScheduleManager::schedulerLoop(
 		if (irq_error != 0)
 		{
 			luna->handleSystemMessage(ecSystemMessageCode::timer_1khz_set_top_failed_fatal,
-			    "1 kHz timer IRQ could not arm next deadline", irq_error, 0);
+			    "Timer IRQ deadline or HF action budget failed", irq_error, 0);
 		}
 			const uint64_t now_ms = luna->ms();
 			this->current_runtime_ms_ = static_cast<uint32_t>(now_ms);
@@ -1381,10 +1412,9 @@ void nsLunaPLC::cScheduleManager::handle1kHzTimerInterrupt()
         nsCommunicationBuffer::cUART::pollPanic();
         return;
     }
-    const bool tenth = ++pit_divider == 10U;
+    const bool tenth = hf_tick_.advance();
     if (tenth)
     {
-        pit_divider = 0U;
         if (this->runtime_luna_) { this->runtime_luna_->__inc_ms(); }
         this->last_timer_irq_cycle_.store(start, std::memory_order_release);
     }
@@ -1396,6 +1426,15 @@ void nsLunaPLC::cScheduleManager::handle1kHzTimerInterrupt()
     }
     pit_previous = start;
     ++pit_stats.count;
+    if (hf_actions_enabled_.load(std::memory_order_acquire) && runtime_luna_ &&
+        runtime_luna_->operatingProgram() == ecOperatingProgram::main_loop) {
+        const uint32_t before = runtimeCounter();
+        hf_tick_.runActions();
+        if (runtime_timing_ready_ && runtimeCounter() - before > runtime_frequency_hz_ / LUNA_TIMER_IRQ_HZ / 4U) {
+            hf_actions_enabled_.store(false, std::memory_order_release);
+            irq_timer_error_.store(-ETIME, std::memory_order_release);
+        }
+    }
     nsCommunicationBuffer::cUART::pollRuntime();
     if (tenth) { k_sem_give(&this->timer_1khz_sem); }
     const uint32_t elapsed = DWT->CYCCNT - start;
@@ -1404,22 +1443,33 @@ void nsLunaPLC::cScheduleManager::handle1kHzTimerInterrupt()
     if (tenth && elapsed > pit_stats.maximum_tenth_cycles) { pit_stats.maximum_tenth_cycles = elapsed; }
     return;
 #endif
+	if (binaryPanicActive()) { return; }
+	const bool system_tick = hf_tick_.advance();
 	/* This is the only writer of the authoritative LunaOS clock. */
-	if (this->runtime_luna_ != nullptr)
+	if (system_tick && this->runtime_luna_ != nullptr)
 	{
 		this->runtime_luna_->__inc_ms();
 	}
-		if (this->runtime_timing_ready_)
+		if (system_tick && this->runtime_timing_ready_)
 	{
 		this->last_timer_irq_cycle_.store(
 			static_cast<uint32_t>(timing_counter_get()),
 			std::memory_order_release);
 	}
+	if (hf_actions_enabled_.load(std::memory_order_acquire) && runtime_luna_ &&
+        runtime_luna_->operatingProgram() == ecOperatingProgram::main_loop) {
+        const uint32_t before = runtimeCounter();
+        hf_tick_.runActions();
+        if (runtime_timing_ready_ && runtimeCounter() - before > runtime_frequency_hz_ / LUNA_TIMER_IRQ_HZ / 4U) {
+            hf_actions_enabled_.store(false, std::memory_order_release);
+            irq_timer_error_.store(-ETIME, std::memory_order_release);
+        }
+    }
 	switch (timer_mode)
 	{
 		case ecTimerMode::DYNAMIC_TOP:
 			{
-				this->next_tick += this->ticks_per_ms;
+				this->next_tick += this->ticks_per_irq_;
 				const struct counter_alarm_cfg cfg = {
 					.callback = nsLunaPLC::cScheduleManager::timer1kHzCallback_DYNAMIC_TOP,
 				    .ticks = this->next_tick,
@@ -1442,7 +1492,7 @@ void nsLunaPLC::cScheduleManager::handle1kHzTimerInterrupt()
 			break;
 		case ecTimerMode::PERIODIC_RELOAD:
 		    /*
-		     * Hardware läuft bereits mit fester 1-ms-Periode.
+		     * Hardware runs at the configured HF period.
 		     * Kein erneutes counter_set_top_value().
 		     */
 		    break;
@@ -1451,7 +1501,7 @@ void nsLunaPLC::cScheduleManager::handle1kHzTimerInterrupt()
 			break;
 	}//switch
 	
-	k_sem_give(&this->timer_1khz_sem);
+	if (system_tick) { k_sem_give(&this->timer_1khz_sem); }
 }
 
 void nsLunaPLC::cScheduleManager::logFatalRuntimeDiagnostics() const noexcept

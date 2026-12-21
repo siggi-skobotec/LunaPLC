@@ -1,5 +1,10 @@
 # LunaOS realtime execution and interrupt rules
 
+Luna-PLC 0.1.3 adds [prepared HF system events](development/hf-system-events.md):
+the hardware interrupt rate is target-configurable while the logical system tick
+remains 1 kHz. ISR permissions below include bounded, preconfigured GPIO/ADC
+trigger actions; ordinary processing remains outside interrupt context.
+
 MainLoop, Shutdown and EmergencyStop are ordinary cyclic programs under these
 same rules. Program changes occur only between complete Input/Processing/Output
 cycles; see [Operating programs](operating-programs.md). Total shutdown duration
@@ -21,6 +26,24 @@ while the timer ISR remains the sole writer of LunaOS time. See the
 [USB qualification report](monitor/l260007-rev14-usb-test.md).
 
 ## 1. Scope
+
+### Accepted multicore follow-on, revised 2026-09-17
+
+[Shared memory and multicore ownership](multicore.md) defines a named,
+numbered main core as the only time writer and a Luna cycle on each registered
+core. Logical roles, not hardware CPU indices, control ownership. Remote tick
+interrupts only wake local scheduling. Shared 64-bit reads require bounded HAL
+publication; the local interrupt critical section alone is insufficient.
+
+The existing continuation/drop and five-frame FATAL rules below are explicitly
+retained for development. The previous strict-frame proposal is deferred.
+Process update requests expire each cycle; requesters verify the actual value
+next cycle, retry on failure and invoke central FATAL after a configured elapsed
+limit. Arena reset still requires protection from torn/late accesses, but no
+cross-core completion barrier. See the shared-memory contract for details.
+Main-core supervision must respect allowed local recovery intervals; a running
+timer IRQ alone is not proof of functioning Luna work. No unbounded ISR waits
+or message interrupts are introduced.
 
 This document defines the binding execution-time, scheduler-margin and
 interrupt-context rules for LunaOS. These rules apply to the runtime, concrete
@@ -278,6 +301,10 @@ event:
 - update fixed atomic flags/counters;
 - signal preallocated work with a non-blocking operation such as `K_NO_WAIT`;
 - re-arm hardware when this is required before returning.
+
+It may also execute the strictly bounded, preconfigured hardware actions defined
+by the HF system-event contract. This permission does not include application
+policy, waveform preparation, conversion processing or ordinary driver services.
 
 An ISR shall not:
 

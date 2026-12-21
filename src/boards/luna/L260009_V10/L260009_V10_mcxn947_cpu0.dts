@@ -1,0 +1,45 @@
+/* Luna-PLC 0.1.3; Iteration: 1; Created: 2026-09-14
+ * SPDX-FileCopyrightText: 2026 SkoBoTec UG
+ * SPDX-License-Identifier: Apache-2.0
+ */
+/dts-v1/;
+#include <nxp/mcx/nxp_mcxn94x.dtsi>
+#include "mcxn947/memory.dtsi"
+/ {
+    model = "Luna L260009 V1.0 N947";
+    compatible = "luna,l260009-v10";
+    cpus { /delete-node/ cpu@1; };
+    chosen {
+        zephyr,flash = &flash;
+        zephyr,flash-controller = &fmu;
+        zephyr,sram = &sram0;
+        zephyr,code-partition = &slot0_partition;
+    };
+};
+#include <nxp/mcx/MCXN947VDF-pinctrl.h>
+/ {
+    aliases { led0 = &status_led; lunaplc-1khztimer = &ctimer0; watchdog0 = &wwdt0; };
+    leds { compatible = "gpio-leds"; status_led: status { gpios = <&gpio3 19 GPIO_ACTIVE_HIGH>; label = "STATUS D10"; }; };
+};
+&gpio0 { status = "okay"; };
+&gpio3 { status = "okay"; };
+&ctimer0 { status = "okay"; };
+
+&os_timer { status = "disabled"; };
+&systick { status = "okay"; };
+&wwdt0 { status = "okay"; };
+
+/* B8 is P0_22 / ADC0_A14 (NXP package table); CAD alternate label is wrong. */
+&pinctrl {
+    battery_adc: battery_adc {
+        group0 { pinmux = <ADC0_A14_PIO0_22>; drive-strength = "low"; slew-rate = "fast"; };
+    };
+};
+&lpadc0 {
+    status = "okay";
+    pinctrl-0 = <&battery_adc>;
+    pinctrl-names = "default";
+    voltage-ref = <2>; /* VDD_ANA, nominal 3.3 V */
+    /delete-property/ nxp,references;
+    interrupts = <45 3>;
+};

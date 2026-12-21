@@ -33,9 +33,12 @@ and free KiB are secondary text. The banner fades only over its final 28 percent
 and the page heading starts slightly higher over the darkened lower edge.
 
 `GET /api/v1/tabs` returns `{api_version:1,data:[...]}` with allowlisted
-`id`, `label`, `page` entries. Currently zero or one project entry is emitted,
-only for a supported application and advertised Process 128. System is implicit
-and always present. A project/session change removes an inapplicable tab.
+`id`, `label`, `page` entries. A project tab may request automatic selection via
+`open_on_connect`. Currently zero or one project entry is emitted. L260007 and
+L260009 require the advertised project process. L260010 exposes a static tab
+from its supported heartbeat identity and uses only the common monitor processes.
+System is implicit and always present. A project/session change removes an
+inapplicable tab.
 No MCU-provided filename, Python module or JavaScript is executed. Additional
 generic service/project adapters can extend this registry and shell later;
 multi-plugin dispatch and simultaneous active-detail interests are not promised
@@ -46,9 +49,9 @@ by this first revision.
 The bridge accepts the supported LunaPLC wire codec independently of the
 application ID. It can therefore read common Core/Health/Runtime data for an
 unknown project. Unknown LunaPLC wire versions remain incompatible and passive.
-Only a known project enables its decoder, periodic project requests and commands.
+Only adapters with a project process enable periodic project requests and commands.
 Mutating endpoints still check the advertised process and online state. The
-bridge selects the known project's active process, or Core for an unknown one.
+bridge selects the adapter's active process when declared, or Core otherwise.
 Per-browser focus arbitration is still not implemented; HTTP reads never
 increase the UART publication schedule.
 
@@ -142,3 +145,60 @@ still use the generic page but lacks new metadata fields until its updated
 image is flashed. Updating Python/HTML does not itself authorize or perform a
 firmware flash, Git commit or release. Check the worktree and any project image
 licensing separately before publishing a final repository version.
+
+## RTC und Batterie
+
+Core capability bit 6 (`0x40`) advertises the additive RTC schema 1. Old firmware
+without this bit is not polled. Software-only devices still run the fixed
+[RTC service](../rtc.md), but the UI displays the RTC block only when snapshot
+flag 0 reports actual hardware. Battery flag 1 independently enables the battery
+block; flag 2 identifies a seconds-interrupt timebase. Flags 3 and 4 indicate
+oscillator failure and an outstanding operator acknowledgement, respectively.
+
+All integers are little-endian; signed timestamps/offsets use two's complement.
+Core SubIDs:
+
+| SubID | Direction | Payload |
+|---|---|---|
+| `0x0f` | host→MCU | empty snapshot request |
+| `0x10` | MCU→host | snapshot below |
+| `0x11` | host→MCU | target session u32, host session u32, timestamp i64 |
+| `0x12` | MCU→host | request sequence u16, schema u8=1, result u8, target session u32, host session u32, requested timestamp i64 |
+| `0x13` | host→MCU | acknowledge RTC fault: target session u32, host session u32. Response `0x12` uses timestamp zero. |
+
+Snapshot fields in order (Python struct notation is explicit about widths):
+
+1. `<HBBBBBHIQqqQQII>`: request sequence, schema, flags, quality, accepted source,
+   source error, timezone ID, generation, sampled kernel-ms, Unix timestamp,
+   correction, last source ms, last tick ms, correction count, dropped events.
+2. `<H6BiBB>`: MCU calendar year, month/day/hour/minute/second/weekday, UTC offset,
+   daylight-saving flag, conversion result. No PC calendar recomputation.
+3. `<BBBBHHQ>`: battery state, reason, error, voltage-valid flags (unloaded bit0,
+   loaded bit1), unloaded mV, loaded mV, measurement kernel-ms.
+4. Three u8-length-prefixed strings: RTC model (max47), bus (max31), battery
+   tester model (max47). Frame payload is bounded to 256 bytes.
+
+Numeric enum values are the explicit declaration order in the public RTC headers:
+quality uninitialized=0, valid=1, holdover=2; source none=0, hardware=1,
+manual-monitor=2, master=3, NTP=4; battery unknown=0, not-present=1, good=2, low=3,
+prefail=4, not-available=5, failing=6 and dead=7. A missing battery capability
+is shown as not available. Result codes are `ecResult` in `cDateTime.hpp` (ok=0 through
+ambiguous-local-time=10). Uninitialized calendar is invalid, not epoch zero.
+
+The bridge polls at two seconds, marks RTC data stale after six seconds and
+compares against its own PC clock. JSON carries timestamp and correction as
+decimal strings to avoid JavaScript integer truncation. A >10 s difference or
+uninitialized hardware exposes the manual button, as does a reported oscillator
+failure. `POST /api/v1/rtc/acknowledge-fault` uses the same session and freshness
+checks and acknowledges the fault independently from setting the time.
+
+`POST /api/v1/rtc/set-pc-time` accepts target session and bridge target generation.
+It requires current online hardware, capability, fresh data and matching target;
+the timestamp is generated on the bridge PC when sending. Firmware validates
+target/host session and monotonic host sequence, applies at most once in
+Processing and replies with the hardware result. One command is pending at a
+time. The bridge accepts only the matching sequence, sessions and generation;
+three-second timeout means outcome unknown, never success. Firmware also expires
+a stalled command/ACK after three kernel seconds. There is no automatic retry
+that could repeat a time change. These checks protect stale/replayed local
+monitor requests; they are not network authentication.

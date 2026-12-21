@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 
 from .boards import BoardDatabase
 from .commands import build_firmware, flash_firmware, info_board, list_boards, monitor
+from .commands.build_directory import workspace_build_lock
 from .context import RuntimeContext
 from .terminal import Terminal
 
@@ -82,8 +84,9 @@ def create_parser() -> argparse.ArgumentParser:
         help="flash the last build or an explicitly selected target",
         description=(
             "Without identifiers, flash the last successful build. With "
-            "identifiers, prepare that target using West's automatic pristine "
-            "check and then flash it."
+            "identifiers, prepare that target and then flash it. Luna saves "
+            "relocated build directories as backups before rebuilding. If "
+            "the existing contents or target are unclear, Luna asks first."
         ),
         epilog=(
             "Examples:\n"
@@ -98,6 +101,9 @@ def create_parser() -> argparse.ArgumentParser:
     flash_parser.add_argument("board", metavar="BOARD_ID", nargs="?")
     flash_parser.add_argument("processor", metavar="PROCESSOR_ID", nargs="?")
     flash_parser.add_argument("target", metavar="TARGET", nargs="?")
+    flash_parser.add_argument(
+        "-r", "--runner", help="select a flash runner configured for the board",
+    )
     flash_parser.add_argument(
         "-v",
         "--verbose",
@@ -208,6 +214,13 @@ def dispatch(
         return 0
 
     terminal = Terminal(force_color=False if namespace.no_color else None)
+    if namespace.command in {"build", "flash"} and not namespace.dry_run:
+        try:
+            with workspace_build_lock(context.config_file.parent / "build.lock"):
+                return int(handler(namespace, board_database, context, terminal))
+        except OSError as error:
+            print(f"[Luna:error] {error}", file=sys.stderr)
+            return 2
     return int(handler(namespace, board_database, context, terminal))
 
 
@@ -261,6 +274,7 @@ def _run_flash(
         terminal,
         dry_run=namespace.dry_run,
         verbosity=namespace.verbosity,
+        runner=namespace.runner,
     )
 
 

@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 menu "Luna service interfaces"
+config LUNA_LOCAL_USER_MEMORY_SIZE
+    int "Single-core Luna User-Memory size in bytes"
+    range 4096 131072
+    default 4096
+
 config LUNA_USB_SERVICE
     bool "Luna USB composite service (application only)"
     depends on !MCUBOOT

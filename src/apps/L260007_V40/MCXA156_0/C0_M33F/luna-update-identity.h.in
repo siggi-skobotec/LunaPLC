@@ -1,4 +1,0 @@
-// SPDX-License-Identifier: Apache-2.0
-#pragma once
-static constexpr char luna_update_identity_json[] = R"LUNA(@luna_identity_json@)LUNA";
-static constexpr unsigned char luna_update_cid[16] = { @luna_cid_bytes@ };

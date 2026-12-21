@@ -94,7 +94,7 @@ reset cause. Preserve the observed restart in the raw report rather than
 subtracting it from statistics.
 
 Final normal build: `0720b11d02718ae8a51b9a520d6a4d2a`, panic test mode `0`.
-Archived ELF: `temp/pit-release.elf`, SHA-256
+Archived ELF: `../temp/pit-release.elf`, SHA-256
 `799fc1e409d0e741ed6b20c3850e4ce2c257e0921f3fb1ed33e26b0ab9317170`.
 The corrected kernel panic was exercised twice again and both frames decoded/symbolized successfully
 (`pit-panic-kernel-stackfix.json` and matching ELF).
@@ -113,7 +113,7 @@ Host verification: 11 Python tests (including local HTTP and panic framing)
 and the C++ Monitor test passed; `git diff --check` passed. The generated
 normal build and the archived release ELF have identical SHA-256 hashes.
 
-Raw observations and matching test ELFs are under repository `temp/`:
+Raw observations and matching test ELFs are under workspace `temp/` (repository-relative `../temp/`):
 `pit-before.json`, `pit-after-final.json`, `pit-after-extended.json`,
 `pit-panic-thread.json`, `pit-panic-kernel.json`, and `pit-comparison.json`.
 These local qualification artifacts are not generated source files.

@@ -14,18 +14,9 @@ template<typename T, typename... Args>
 T* nsLuna_MemArena::cMemArena::create(Args&&... args)
 {
 
-    const size_t alignment = alignof(T);
-    const size_t aligned_used = align_up(used, alignment);
-
-    if ((aligned_used + sizeof(T)) > capacity)
-    {
-        return nullptr;
-    }
-
-    void* place = memory + aligned_used;
-    used = aligned_used + sizeof(T);
-
-    return new (place) T(args...);
+    void* place = allocate(sizeof(T), alignof(T));
+    if (!place) return nullptr;
+    return new (place) T(static_cast<Args&&>(args)...);
 }
 
 constexpr size_t nsLuna_MemArena::cMemArena::align_up(size_t value, size_t alignment)

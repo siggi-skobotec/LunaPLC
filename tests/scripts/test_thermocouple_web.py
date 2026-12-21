@@ -52,7 +52,7 @@ class ThermocoupleBrowserTest(unittest.TestCase):
         # so no Selenium/Playwright/npm dependency is needed.
         script = """<script>
         Object.defineProperty(navigator, 'languages', {value:['de-DE']});
-        let simulateOffline=false;
+        let simulateOffline=false, cpuPercent=12;
         const originalFetch=window.fetch;
         window.fetch=async (...args)=>{
           const response=await originalFetch(...args);
@@ -60,7 +60,7 @@ class ThermocoupleBrowserTest(unittest.TestCase):
           const snapshot=await response.json();
           snapshot.data.identity={application:'L260007_V40'};
           snapshot.data.mcu={serial_number:'TEST-0123456789'};
-          snapshot.data.heartbeat={application_id:0x26000740,flags:6,cpu_average_percent:12,ram_total:100,ram_free:88,uptime_ms:1000};
+          snapshot.data.heartbeat={application_id:0x26000740,flags:6,cpu_average_percent:cpuPercent,ram_total:100,ram_free:88,uptime_ms:1000};
           snapshot.records.heartbeat={stale:false};
           if(simulateOffline)snapshot.connection.state='stale';
           return new Response(JSON.stringify(snapshot),{status:response.status,headers:response.headers});
@@ -88,10 +88,14 @@ class ThermocoupleBrowserTest(unittest.TestCase):
             if(expertPanels.some(p=>!p.hidden)||document.querySelector('header').classList.contains('expert-mode')||!$('offset-save').disabled)throw Error('expert disable');
             expertToggle.click();
             await wait(()=>!$('cal-toggle').disabled);
-            const title=document.getElementById('board-identity'),metrics=document.getElementById('header-metrics');
+            const title=document.getElementById('board-title'),metrics=document.getElementById('header-metrics');
             if(title.textContent!=='Kompakter Thermosensor für Abgasanlagen'||title.textContent.includes('TEST-0123456789')||!document.getElementById('header-serial').textContent.includes('TEST-0123456789'))throw Error('header identity');
-            if(document.getElementById('header-cpu').textContent!==(12).toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %')throw Error('fixed CPU decimal');
+            const percent=value=>value.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})+' %';
+            if(document.getElementById('header-cpu').textContent!==percent(12))throw Error('fixed CPU decimal');
             if(metrics.hidden||!document.getElementById('connection').closest('footer'))throw Error('header metrics/footer');
+            const cpu=document.getElementById('header-cpu'),ram=document.getElementById('header-ram');
+            if(metrics.tagName!=='TABLE'||getComputedStyle(metrics).tableLayout!=='fixed'||
+                [cpu,ram].some(cell=>getComputedStyle(cell).textAlign!=='right'))throw Error('fixed metric table');
             const headerHeight=document.querySelector('header').getBoundingClientRect().height;
             document.getElementById('system-button').click();
             if(!document.querySelector('header').classList.contains('expert-mode')||document.getElementById('update-expert-note').hidden)throw Error('global expert state');
@@ -168,6 +172,15 @@ class ThermocoupleBrowserTest(unittest.TestCase):
             simulateOffline=false;
             await wait(()=>document.getElementById('header-serial').textContent.includes('TEST-0123456789'));
             if(metrics.hidden)throw Error('header reconnect');
+            const columns=()=>Array.from(metrics.tBodies[0].rows[0].cells,cell=>{
+              const {left,right}=cell.getBoundingClientRect();return [left,right];
+            });
+            cpuPercent=99.9;
+            await wait(()=>cpu.textContent===percent(99.9));
+            const positions=JSON.stringify(columns());
+            cpuPercent=100;
+            await wait(()=>cpu.textContent===percent(100));
+            if(JSON.stringify(columns())!==positions)throw Error('metric columns move at 100 percent');
             document.body.dataset.testResult='PASS';
           }catch(e){document.body.dataset.testResult='FAIL '+e.message+' '+document.getElementById('project').shadowRoot?.textContent;}
         })();</script>"""

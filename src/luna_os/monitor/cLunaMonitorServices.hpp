@@ -62,6 +62,11 @@ inline constexpr uint8_t metadata_request = 0x0BU;
 inline constexpr uint8_t metadata_snapshot = 0x0CU;
 inline constexpr uint8_t mcu_request = 0x0DU;
 inline constexpr uint8_t mcu_snapshot = 0x0EU;
+inline constexpr uint8_t rtc_request = 0x0FU;
+inline constexpr uint8_t rtc_snapshot = 0x10U;
+inline constexpr uint8_t rtc_set = 0x11U;
+inline constexpr uint8_t rtc_set_result = 0x12U;
+inline constexpr uint8_t rtc_acknowledge_fault = 0x13U;
 inline constexpr uint8_t rx_pause = 0x06U;
 inline constexpr uint8_t rx_resume = 0x07U;
 inline constexpr uint8_t host_heartbeat = 0x08U;
@@ -105,7 +110,7 @@ public:
     ecLunaMonitorProcessId processId() const noexcept override
     { return ecLunaMonitorProcessId::core; }
     sLunaMonitorServiceCapabilities capabilities() const noexcept override
-    { return {0x35U}; } // bit 4 metadata, bit 5 MCU/watchdog snapshot.
+    { return {0x75U}; } // bit 4 metadata, bit 5 MCU/watchdog, bit 6 RTC snapshot/set.
     void handlePacket(const sLunaMonitorPacketView& packet) noexcept override;
     void setup(const sLunaMonitorSystemSetup& setup) noexcept;
     void process(uint32_t now_ms) noexcept;
@@ -117,6 +122,8 @@ private:
     void publishIdentity(uint16_t request_sequence) noexcept;
     void publishMetadata(uint16_t request_sequence) noexcept;
     void publishMcu(uint16_t request_sequence) noexcept;
+    void publishRtc(uint16_t request_sequence) noexcept;
+    void processRtcSet() noexcept;
     void processFlowControl() noexcept;
     [[nodiscard]] bool acceptHostSequence(uint32_t session, uint16_t sequence) noexcept;
 
@@ -130,6 +137,15 @@ private:
     std::atomic<uint32_t> identity_request_{UINT32_MAX};
     std::atomic<uint32_t> metadata_request_{UINT32_MAX};
     std::atomic<uint32_t> mcu_request_{UINT32_MAX};
+    std::atomic<uint32_t> rtc_request_{UINT32_MAX};
+    // Input and Processing share the one Luna scheduler thread. Capture only in Input.
+    bool rtc_set_pending_=false,rtc_ack_pending_=false;
+    bool rtc_acknowledge_fault_=false;
+    uint16_t rtc_set_sequence_=0;
+    uint32_t rtc_set_host_=0,rtc_set_target_=0;
+    int64_t rtc_set_timestamp_=0;
+    uint64_t rtc_deadline_ms_=0;
+    uint8_t rtc_set_result_=0;
     uint32_t last_host_session_ = 0U;
     uint16_t last_host_sequence_ = 0U;
     bool host_sequence_valid_ = false;

@@ -12,7 +12,7 @@ export function mountUpdate(){
  $('update-file').onchange=invalidate;
  onExpertChange(active=>{invalidate();$('update-expert-note').hidden=!active;});
  $('update-preview').onclick=async()=>{try{
-  const file=$('update-file').files[0];if(!file||file.size<32||file.size>2097152)throw Error('invalid_image_size');
+  const file=$('update-file').files[0];if(!file||file.size<32||file.size>16785408)throw Error('invalid_image_size');
   inflight=true;token=null;$('update-start').hidden=true;
   const expert=isExpert(),revision=selectionRevision;
   await send('preview',file,{'Content-Type':'application/octet-stream','X-Luna-Expert':expert?'1':'0'});
@@ -44,6 +44,13 @@ export function mountUpdate(){
     ['mcu',p.current.target.mcu,p.image.metadata.mcu],
     ['update_layout',p.current.target.layout,p.image.metadata.layout]]){
      const row=document.createElement('tr');for(const v of [tr(label),a,b]){const cell=document.createElement('td');cell.textContent=v;cell.style.padding='8px 16px';row.append(cell);}$('update-comparison').append(row);
+   }
+   for(const [i,component] of (p.components||[]).entries()){
+    const row=document.createElement('tr');
+    for(const value of [component.metadata.core,p.current.components[i].sha256,component.sha256]){
+     const cell=document.createElement('td');cell.textContent=value;cell.style.padding='8px 16px';cell.style.overflowWrap='anywhere';row.append(cell);
+    }
+    $('update-comparison').append(row);
    }
   }else{token=null;$('update-start').hidden=true;}
  }catch(e){token=null;$('update-start').hidden=true;$('update-preview').disabled=true;$('update-state').textContent=tr(e.message);}setTimeout(refresh,1000);}

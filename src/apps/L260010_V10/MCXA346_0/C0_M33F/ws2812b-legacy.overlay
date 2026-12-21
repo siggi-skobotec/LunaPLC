@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+&neopixel_strip {
+	/* 90 MHz / 38. Three SPI bits encode one LED bit. */
+	spi-max-frequency = <2368422>;
+	bits-per-symbol = <3>;
+	spi-zero-frame = <0x4>;
+	spi-one-frame = <0x6>;
+	reset-delay = <80>;
+};

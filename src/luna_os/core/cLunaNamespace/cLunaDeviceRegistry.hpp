@@ -184,6 +184,27 @@ public:
                 ecLunaNamespaceResult::ok};
     }
 
+    /** Adopt a placement-constructed representation in setup-reserved User-Memory.
+     * Registry owns lifetime, arena owns backing. Failure destroys only the
+     * object; its arena reservation remains consumed until reset. */
+    template<typename T, typename... Args>
+    [[nodiscard]] sLunaDeviceRegistrationResult createDeviceInStorage(
+        cLunaNamespace& space,const char* path,void* storage,T*& device,Args&&... args) noexcept
+    {
+        static_assert(sLunaNamespaceObjectTraits<T>::supported);
+        static_assert(std::is_nothrow_constructible_v<T,Args...>);
+        device=nullptr;
+        if(sealed_ || space.isSealed())return {ecLunaDeviceRegistryResult::registry_sealed};
+        if(!storage || reinterpret_cast<uintptr_t>(storage)%alignof(T))return {ecLunaDeviceRegistryResult::allocation_failed};
+        auto* object=new(storage) T(std::forward<Args>(args)...);
+        auto* record=new(std::nothrow) sOwnedDevice{object,[](void* p) noexcept {static_cast<T*>(p)->~T();},nullptr};
+        if(!record){object->~T();return {ecLunaDeviceRegistryResult::allocation_failed};}
+        auto result=space.appendPath(path,*object);
+        if(result!=ecLunaNamespaceResult::ok){delete record;object->~T();return {ecLunaDeviceRegistryResult::namespace_rejected,result};}
+        record->next=first_device_;first_device_=record;++device_count_;device=object;
+        return {ecLunaDeviceRegistryResult::ok};
+    }
+
     /** Permanently reject further device creation; idempotent and nonallocating. */
     void seal() noexcept
     {

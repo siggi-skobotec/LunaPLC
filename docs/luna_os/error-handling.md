@@ -25,6 +25,45 @@ below remains unchanged. E31B no longer uses the text-flushing sequence.
 
 ## 1. Purpose
 
+### Multicore supervision revision, 2026-09-17
+
+For the planned multicore mode, every actual FATAL ends normal execution
+system-wide. MainCore monitors auxiliary progress and owns the hardware watchdog;
+an auxiliary failure to report does not prevent a global SubCoreNotWorking
+failure. Watchdog covers MainCore failure. Duplicate logical numbers, multiple
+main cores, incompatible firmware and auxiliary restart requests/re-entry are
+fatal setup/runtime violations. ILLEGAL command acknowledgement alone retains
+the SPS-context decision rule below.
+
+This requires replacing the N947 bring-up watchdog-disable behaviour documented
+later in this file. For the current owner-selected multicore deployments, automatic whole-system
+restart after bounded best-effort diagnostics/fail-safe is now explicitly required.
+The hardware watchdog may reset a FATAL handler; do not feed it in FATAL or wait
+indefinitely for persistence. The main core detects auxiliary nonprogress after
+100 ms; this does not extend earlier local overrun deadlines. Existing unrelated
+target defaults are not silently changed. See [the revised work order](development/shared-memory-work-order.md).
+
+
+
+### Accepted multicore device-command distinction
+
+The planned [device management channel](multicore.md#8-minimal-device-management-and-setup-ownership-transfer)
+reports SUCCESS, FAILED or ILLEGAL. ILLEGAL means an unsupported or inadmissible
+command; the driver publishes it and completes the handshake without entering
+FATAL solely for that result. The SPS retains the original request and intent,
+then selects the contextual response when it reads completion. Unexpected ILLEGAL
+normally enters this central FATAL policy; explicitly anticipated unsupported
+commands may follow a defined SPS exception. FAILED is an operational failure
+of a valid command. This distinction does not suppress independent fatal driver
+invariants or let drivers select terminal halt/restart policy.
+
+Actual cross-core fatal notification uses the planned
+[reserved system-message mechanism](multicore.md#10-reserved-system-messages).
+Message delivery, queue space and a functioning recipient are not prerequisites
+for the local central fatal path. The queue-independent fallback remains design
+work; no implemented multicore fatal guarantee is claimed.
+
+
 Error handling in LunaPLC is based on one fundamental principle:
 
 > **A detected failure must never be silently converted into an undefined or untrusted operating state.**
@@ -315,6 +354,13 @@ Systems requiring certified functional safety must use an architecture and devel
 
 ### 7.1 Configurable FATAL termination policy
 
+Owner decision 2026-09-17: the current multicore work package explicitly selects
+the automatic restart branch below. Permanent halt is not its normal configured
+terminal behaviour. Future minimum-8-KiB EEPROM fatal logging is separate work;
+logging failure never prevents restart. Historical N947 halt-policy qualification
+below describes the old bring-up, which must be migrated before claiming the new
+runtime watchdog contract is implemented.
+
 Every MCU/SPS image has exactly one FATAL termination policy. Individual
 drivers, services and applications shall not choose their own terminal action
 after entering the central FATAL path.
@@ -369,6 +415,16 @@ diagnostic cooldown. Normal cyclic execution feeds it; the FATAL path does
 not. The controlled reboot therefore gets the first opportunity, while a
 stalled fatal handler retains an independent reset fallback. Pausing the
 watchdog while halted by a debugger is recommended for development images.
+
+For the N947 0.1.3 proof of concept, the permanent-halt normal policy stops the
+inherited boot watchdog only after accepted setup. Boot trials and SAFE firmware
+maintenance deliberately retain reset-based recovery to restore the prior set.
+This is a target policy boundary, not a service choosing a new FATAL terminal
+action. Selecting automatic normal recovery retains the regular watchdog.
+The MCU adapter must stop the functional watchdog clock: the current MCUX
+`wdt_disable()` only gates the register interface on N947 and did not prevent
+a measured reset at the watchdog deadline. See the
+[component-set policy](monitor/firmware-set-update.md).
 
 On Cortex-M the cooldown deadline uses the DWT cycle counter. The normal
 SysTick-based Zephyr cycle accumulator is unsuitable here because its interrupt

@@ -15,6 +15,7 @@ from ..boards import BoardDatabase, BoardRecord, CoreRecord, ProcessorRecord
 from ..config import BuildSelection, ConfigError, save_last_build
 from ..context import RuntimeContext
 from ..terminal import Terminal
+from . import build_directory
 
 
 FULL_TARGET = "full"
@@ -86,7 +87,9 @@ def run(
             board_database,
             context,
         )
-        prepare_build_target(target)
+        issue = build_directory.inspect(
+            target.build_directory, target.source_directory, target.zephyr_board, target.sysbuild,
+        )
     except (OSError, ValueError) as error:
         print(f"[Luna:error] {error}", file=sys.stderr)
         return 2
@@ -111,10 +114,20 @@ def run(
     print(f" + source: {target.source_directory}")
     print(f" + build directory: {target.build_directory}")
     if dry_run:
+        if issue:
+            print(f"[Luna:warning] {issue.detail}", file=sys.stderr)
         print(f" + command: {terminal.bright_green(_format_command(command))}")
         if target.sysbuild_image_file is not None:
             print(f" + generated Sysbuild file: {target.sysbuild_image_file}")
         return 0
+
+    try:
+        if issue and not build_directory.repair(target.build_directory, issue):
+            return 2
+        prepare_build_target(target)
+    except (OSError, ValueError) as error:
+        print(f"[Luna:error] Could not prepare build directory {target.build_directory}: {error}", file=sys.stderr)
+        return 2
 
     try:
         completed = subprocess.run(
@@ -136,6 +149,11 @@ def run(
 
     if target.sysbuild:
         _create_aggregate_full_hex(target, context)
+        try:
+            _create_firmware_bundle(target)
+        except (OSError, ValueError) as error:
+            print(f"[Luna:error] Firmware set export failed: {error}", file=sys.stderr)
+            return 2
 
     selection = create_build_selection(target, context)
     try:
@@ -160,6 +178,45 @@ def run(
             )
     print(" + build selection stored for the next flash command")
     return 0
+
+
+def _create_firmware_bundle(target: ResolvedBuildTarget) -> None:
+    """Export opted-in coherent signed application sets, excluding MCUboot."""
+    from ..firmware_bundle import create_bundle
+    domains = (target.source_directory.name,) + tuple(
+        image.application_name for image in target.sysbuild_images)
+    config = target.build_directory / domains[0] / "zephyr" / ".config"
+    if not config.is_file() or "--custom-tlv-file 0xa1 " not in config.read_text():
+        return
+    output = target.build_directory / "luna-update.lunafw"
+    # Never retain an older package when this build's set fails validation.
+    output.unlink(missing_ok=True)
+    payloads = tuple((target.build_directory / domain / "zephyr" / "zephyr.signed.bin").read_bytes()
+                     for domain in domains)
+    bundle = create_bundle(payloads)
+    temporary = output.with_suffix(".tmp")
+    temporary.write_bytes(bundle)
+    temporary.replace(output)
+    print(f" + signed firmware set: {output}")
+    # A factory image must also clear obsolete swap trailers and journal state.
+    # Use the board's generated Devicetree range, never an inferred MCU capacity.
+    layout_file = target.build_directory / "mcuboot" / "luna-factory-flash.json"
+    if layout_file.is_file() and target.aggregate_hex_file:
+        import json
+        from intelhex import IntelHex
+        layout = json.loads(layout_file.read_text())
+        address, size = layout["address"], layout["size"]
+        if (type(address) is not int or type(size) is not int or
+                address < 0 or size <= 0 or size > 16 * 1024 * 1024 or address + size > 2**32):
+            raise ValueError("Invalid factory flash range")
+        original = IntelHex(str(target.aggregate_hex_file))
+        for start, end in original.segments():
+            if start < address or end > address + size:
+                raise ValueError("Factory image contains data outside declared flash")
+        factory = IntelHex()
+        factory.frombytes(bytes([0xff]) * size, offset=address)
+        factory.merge(original, overlap="replace")
+        factory.write_hex_file(str(target.aggregate_hex_file))
 
 
 def resolve_build_target(
@@ -240,7 +297,7 @@ def resolve_build_target(
     )
 
     board_root = (context.repository / "src").resolve()
-    build_directory = (context.repository.parent / "build").resolve()
+    build_directory = context.repository.parent / "build"
 
     sysbuild_images: tuple[SysbuildImage, ...] = ()
     sysbuild_image_file: Path | None = None
@@ -323,9 +380,7 @@ def create_build_selection(
         source_directory=_relative_or_absolute(
             target.source_directory, context.repository
         ),
-        build_directory=_relative_or_absolute(
-            target.build_directory, context.repository
-        ),
+        build_directory=Path(os.path.relpath(target.build_directory, context.repository)).as_posix(),
         sysbuild=target.sysbuild,
     )
 

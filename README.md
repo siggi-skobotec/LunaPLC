@@ -105,11 +105,13 @@ status. Supported projects add a separate tab; L260009 provides sensor/CAN state
 and explicit power/dewpoint controls there. See the
 [generic monitor guide](docs/luna_os/monitor/generic-system-page.md).
 
-L260007 also exposes USB debug and a separate application-side firmware-update
+L260007 and L260009/N947 expose a separate application-side firmware-update
 channel. Add `--update-port /dev/serial/by-id/UPDATE_INTERFACE` to enable the
-monitor's signed-image preview and update page. Updates run after cyclic Shutdown
-reaches SAFE; MCUboot verifies and activates the image after reset. See
-[USB firmware updates](docs/luna_os/monitor/usb-firmware-update.md).
+monitor's signed-image preview and update page. New 0.1.3 full builds produce
+`build/luna-update.lunafw` containing the complete signed component set. Updates
+run after cyclic Shutdown reaches SAFE; MCUboot verifies the set after reset,
+and all required components must pass startup before joint acceptance. See
+[USB firmware sets](docs/luna_os/monitor/firmware-set-update.md).
 
 For parallel read-only testing, keep the monitor running and use
 `./luna.py monitor-test --duration 600`. Other programs can read the same
@@ -126,6 +128,8 @@ This README describes the identity and direction of Luna-PLC. Detailed technical
 Important areas include:
 
 - [`docs/luna_os/`](docs/luna_os/) — LunaOS architecture, runtime concepts and integrated subsystems
+- [German bootloader handbook](Dokumente/Bootloader-Handbuch.md) — partitions, boot/update sequences, implementation, CLI and web operation
+- [Bootloader design guidelines](docs/luna_os/bootloader/design-guidelines.md) — canonical English architecture and implementation contracts
 - [`docs/luna_os/monitor/`](docs/luna_os/monitor/) — compact Luna monitor services, UART protocol, Python bridge and portable web frontend
 - [`docs/hardware/`](docs/hardware/) — hardware-related documentation
 - [`AGENTS.md`](AGENTS.md) — concise repository and architecture guidance for Codex and other development agents
@@ -202,6 +206,8 @@ This makes the boundary between a PLC and an intelligent device a deployment cho
 
 **LunaOS** is its embedded runtime environment. It is built on Zephyr and provides the common runtime, scheduling, device abstraction and system services used by Luna firmware.
 
+The [RTC service](docs/luna_os/rtc.md) is a fixed LunaOS component on every device. It provides optional, correctable calendar time independently of the authoritative kernel millisecond clock.
+
 Board- and application-specific firmware lives around this common runtime rather than duplicating it.
 
 ---
@@ -218,6 +224,7 @@ workspace/
 ├── build/
 ├── luna-plc/       # Luna-PLC Git repository
 ├── modules/
+├── temp/           # Local test outputs and intermediate files (not Git source)
 └── zephyr/
 ```
 
@@ -225,6 +232,7 @@ The repository itself is intentionally compact:
 
 ```text
 luna-plc/
+├── Dokumente/     # German user and implementation handbooks
 ├── docs/
 │   ├── hardware/
 │   └── luna_os/

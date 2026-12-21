@@ -12,6 +12,9 @@ elseif(CONFIG_SOC_MIMX8MM6_M4)
     board_runner_args(jlink "--device=MIMX8MD6_M4")
     include(${ZEPHYR_BASE}/boards/common/jlink.board.cmake)
 
+elseif(CONFIG_SOC_MCXN947)
+    board_runner_args(linkserver "--device=MCXN947" "--core=all")
+    include(${ZEPHYR_BASE}/boards/common/linkserver.board.cmake)
 #elseif(CONFIG_SOC_...)
     # N946-Konfiguration
     

@@ -1,6 +1,15 @@
 # Luna Application and Hardware Ownership Architecture
 
 Status: canonical cross-subsystem guideline
+
+Accepted follow-on: [multicore shared ownership](multicore.md) extends this
+local model with one physical owner core and setup-bound client representatives.
+The Registry retains logical device ownership; `cSharedMemory` supplies backing
+storage, while each driver owns its delegated communication protocol. Owner/client
+endpoints are one device relationship, not competing hardware owners. Common
+namespace topology uses shared-safe identities with local executable bindings.
+[User-Memory](user-memory.md) mandates the backing of all PLC objects; local
+method bindings do not authorize separate authoritative heap-backed PLC data.
 Scope: boundary between concrete firmware hardware description, Zephyr,
 Luna Device Registry, booking subsystems and runtime lifetime.
 

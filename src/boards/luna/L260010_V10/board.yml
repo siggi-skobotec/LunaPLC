@@ -1,0 +1,6 @@
+board:
+  name: L260010_V10
+  full_name: Lüttgens Geschenk
+  vendor: luna
+  socs:
+    - name: mcxa346

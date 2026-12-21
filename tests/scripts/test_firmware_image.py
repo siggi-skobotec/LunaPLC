@@ -17,13 +17,15 @@ class FirmwareImageTests(unittest.TestCase):
         cls.pem = cls.key.public_key().public_bytes(
             serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
 
-    def image(self, metadata=None, version=(0, 1, 1, 13)):
+    def image(self, metadata=None, version=(0, 1, 1, 13), cohort=None):
         self.meta = metadata or dict(schema=1, hardware_id="board", mcu="mcu", core="core",
             layout="layout", class_uuid="4ea0123a-348c-5e1c-b24f-1fbac1f9e9a3",
             application_id="project", project_name="Project")
         def tlv(tag, value):
             return struct.pack('<HH', tag, len(value)) + value
         protected = tlv(0x75, uuid.UUID(self.meta['class_uuid']).bytes) + tlv(0xa0, json.dumps(self.meta).encode())
+        if cohort is not None:
+            protected += tlv(0xa1, cohort.encode())
         protected = struct.pack('<HH', 0x6908, len(protected) + 4) + protected
         raw = struct.pack('<IIHHIIBBHII', 0x96f3b83d, 0, 32, len(protected), 64, 0, *version, 0)
         raw += bytes(64) + protected

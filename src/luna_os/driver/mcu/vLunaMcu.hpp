@@ -34,6 +34,11 @@ public:
     /** Current image heap only; not physical SRAM capacity or stack headroom. */
     virtual sMcuMemorySnapshot heapSnapshot() const noexcept = 0;
     virtual bool configureWatchdog(uint32_t timeout_ms) noexcept = 0;
+    /** Setup-only policy transition after a successfully verified boot.
+     * Stop inherited supervision only if no runtime watchdog has been booked.
+     * Unsupported targets return false. Never call from FATAL, a cyclic task,
+     * or during an unconfirmed boot trial. Later maintenance may book anew. */
+    virtual bool stopInheritedWatchdog() noexcept { return false; }
     virtual bool feedWatchdog(uint64_t now_ms) noexcept = 0;
     virtual void completedMainCycle(uint64_t now_ms) noexcept = 0;
     virtual void communicationProgress() noexcept = 0;

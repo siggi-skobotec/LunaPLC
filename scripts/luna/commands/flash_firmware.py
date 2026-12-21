@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -11,7 +13,7 @@ from ..boards import BoardDatabase
 from ..config import BuildSelection, ConfigError, load_config, save_last_build
 from ..context import RuntimeContext
 from ..terminal import Terminal
-from . import build_firmware
+from . import build_directory, build_firmware
 
 
 def run(
@@ -24,6 +26,7 @@ def run(
     *,
     dry_run: bool = False,
     verbosity: int = 0,
+    runner: str | None = None,
 ) -> int:
     """Build when required and flash a Luna firmware target.
 
@@ -47,64 +50,65 @@ def run(
         )
         return 2
 
-    build_command: list[str] | None = None
-    selection: BuildSelection
+    explicit = all(supplied)
+    try:
+        if explicit:
+            assert board_identifier is not None and processor_identifier is not None and target_identifier is not None
+            print(" + flash target supplied explicitly")
+        else:
+            saved = _load_last_build(context.config_file)
+            board_identifier, processor_identifier, target_identifier = saved.board, saved.processor, saved.target
+            print(" + using the last successful build selection")
 
-    if all(supplied):
-        assert board_identifier is not None
-        assert processor_identifier is not None
-        assert target_identifier is not None
-
-        try:
-            target = build_firmware.resolve_build_target(
-                board_identifier,
-                processor_identifier,
-                target_identifier,
-                board_database,
-                context,
-            )
-            build_firmware.prepare_build_target(target)
-            build_command = build_firmware.create_west_build_command(
-                target,
-                pristine="auto",
-            )
-            build_command = _add_west_verbosity(build_command, verbosity)
-            selection = build_firmware.create_build_selection(target, context)
-        except (OSError, ValueError) as error:
-            print(f"[Luna:error] {error}", file=sys.stderr)
-            return 2
-
-        build_directory = target.build_directory
-        print(" + flash target supplied explicitly")
-    else:
-        try:
-            selection = _load_last_build(context.config_file)
-        except ConfigError as error:
-            print(f"[Luna:error] {error}", file=sys.stderr)
-            return 2
-
-        build_directory = _stored_path(
-            selection.build_directory,
-            context.repository,
+        target = build_firmware.resolve_build_target(
+            board_identifier, processor_identifier, target_identifier, board_database, context,
         )
-        print(" + using the last successful build selection")
+        selection = build_firmware.create_build_selection(target, context)
+        directory = target.build_directory if explicit else _stored_path(saved.build_directory, context.repository)
+        if directory.is_relative_to(context.workspace):
+            issue = build_directory.inspect(
+                directory, target.source_directory, target.zephyr_board, target.sysbuild,
+                reuse_only=not explicit,
+            )
+        else:
+            issue = build_directory.BuildDirectoryIssue(
+                f"The recorded build directory {directory} is outside the current workspace {context.workspace}."
+            )
+
+        if issue and directory != target.build_directory:
+            directory = target.build_directory
+            issue = build_directory.BuildDirectoryIssue(
+                f"The recorded build cannot be reused. {issue.detail}",
+            )
+    except (ConfigError, OSError, ValueError) as error:
+        print(f"[Luna:error] {error}", file=sys.stderr)
+        return 2
+
+    build_command = None
+    if explicit or issue:
+        build_command = _add_west_verbosity(
+            build_firmware.create_west_build_command(target, pristine="auto"), verbosity,
+        )
 
     print(f" + board: {selection.board}")
     print(f" + processor: {selection.processor}")
     print(f" + target: {selection.target}")
     print(f" + Zephyr board: {selection.zephyr_board}")
-    print(f" + build directory: {build_directory}")
+    print(f" + build directory: {directory}")
     print(f" + Sysbuild: {'yes' if selection.sysbuild else 'no'}")
 
     if verbosity:
         print(f" + West verbosity level: {verbosity}")
 
     flash_command = create_west_flash_command(
-        build_directory,
+        directory,
         verbosity=verbosity,
+        runner=runner,
     )
 
     if dry_run:
+        if issue:
+            print(f"[Luna:warning] {issue.detail}", file=sys.stderr)
         if build_command is not None:
             print(
                 " + prepare command: "
@@ -117,6 +121,14 @@ def run(
         return 0
 
     if build_command is not None:
+        try:
+            if issue and not build_directory.repair(directory, issue):
+                return 2
+            build_firmware.prepare_build_target(target)
+        except (OSError, ValueError) as error:
+            print(f"[Luna:error] Could not prepare build directory {directory}: {error}", file=sys.stderr)
+            return 2
+
         result = _run_west(
             build_command,
             context,
@@ -137,9 +149,9 @@ def run(
                 file=sys.stderr,
             )
 
-    if not build_directory.is_dir():
+    if not directory.is_dir():
         print(
-            f"[Luna:error] Build directory does not exist: {build_directory}\n"
+            f"[Luna:error] Build directory does not exist: {directory}\n"
             "Run 'luna.py build BOARD_ID PROCESSOR_ID TARGET' first, or pass "
             "the three target identifiers to 'luna.py flash'.",
             file=sys.stderr,
@@ -152,6 +164,7 @@ def run(
         terminal,
         action="Firmware flash",
         verbosity=verbosity,
+        flash_selection=selection,
     )
     if result != 0:
         return result
@@ -164,6 +177,7 @@ def create_west_flash_command(
     build_directory: Path,
     *,
     verbosity: int = 0,
+    runner: str | None = None,
 ) -> list[str]:
     """Create a shell-free West invocation for one build directory."""
     command = [
@@ -171,8 +185,9 @@ def create_west_flash_command(
         "-m",
         "west",
     ]
-    if verbosity > 0:
-        command.append("-" + ("v" * verbosity))
+    # West's J-Link and LinkServer runners discard programmer stdout at the
+    # default log level, including the message which explains a failure.
+    command.append("-" + ("v" * max(1, verbosity)))
     command.extend(
         [
             "flash",
@@ -180,6 +195,8 @@ def create_west_flash_command(
             str(build_directory),
         ]
     )
+    if runner is not None:
+        command.extend(["--runner", runner])
     return command
 
 
@@ -266,10 +283,8 @@ def _load_last_build(path: Path) -> BuildSelection:
 
 
 def _stored_path(value: str, repository: Path) -> Path:
-    path = Path(value).expanduser()
-    if path.is_absolute():
-        return path.resolve()
-    return (repository / path).resolve()
+    path = Path(os.path.abspath(repository / Path(value).expanduser()))
+    return path.parent.resolve() / path.name
 
 
 def _run_west(
@@ -279,6 +294,7 @@ def _run_west(
     *,
     action: str,
     verbosity: int = 0,
+    flash_selection: BuildSelection | None = None,
 ) -> int:
     if verbosity > 0:
         print(
@@ -287,6 +303,8 @@ def _run_west(
         )
 
     try:
+        if flash_selection is not None:
+            return _run_west_flash_with_diagnostics(command, context, flash_selection)
         completed = subprocess.run(
             command,
             cwd=context.repository,
@@ -307,6 +325,67 @@ def _run_west(
         )
         return int(completed.returncode or 1)
     return 0
+
+
+def _run_west_flash_with_diagnostics(
+    command: list[str], context: RuntimeContext, selection: BuildSelection,
+) -> int:
+    runner = None
+    hint = None
+    with subprocess.Popen(
+        command,
+        cwd=context.repository,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        errors="replace",
+        env={**os.environ, "PYTHONUNBUFFERED": "1"},
+    ) as process:
+        assert process.stdout is not None
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            match = re.search(r"west flash: using runner ([a-z0-9_-]+)", line)
+            if match:
+                runner, hint = match[1], None
+            hint = hint or _programmer_hint(line)
+        result = process.wait()
+
+    if result == 0:
+        return 0
+    runner_label = f" using {runner}" if runner else " before confirming a runner"
+    print(
+        f"[Luna:error] Flash failed for {selection.board} / {selection.processor}"
+        f" / {selection.target}{runner_label} (exit code {result}).",
+        file=sys.stderr,
+    )
+    if hint:
+        print(f"[Luna] {hint}", file=sys.stderr)
+    if runner == "jlink":
+        print("[Luna] The jlink runner requires a SEGGER J-Link or compatible J-Link firmware.", file=sys.stderr)
+        if selection.board == "L260010_V10":
+            print(
+                "[Luna] For an NXP MCU-Link in CMSIS-DAP mode, use "
+                f"`./luna.py flash --runner linkserver {selection.board} {selection.processor} {selection.target}`.",
+                file=sys.stderr,
+            )
+    return result
+
+
+def _programmer_hint(line: str) -> str | None:
+    message = line.casefold()
+    if any(phrase in message for phrase in ("libusb_error_access", "access denied", "permission denied")):
+        return "The programmer reported an access error. Check USB device permissions for the probe."
+    if any(phrase in message for phrase in (
+        "no emulators connected", "no j-link connected", "cannot connect to j-link", "no probes found",
+        "no probes detected", "no linkserver probes", "no probes connected",
+    )):
+        return "The programmer could not open a probe. Check the USB connection and the probe type."
+    if any(phrase in message for phrase in (
+        "cannot connect to target", "could not connect to target", "failed to connect to target",
+        "target voltage too low", "target voltage is too low",
+    )):
+        return "The programmer could not reach the target. Check board power and the SWD cable."
+    return None
 
 
 def _format_command(command: list[str]) -> str:

@@ -2,6 +2,22 @@
 
 Status: canonical device-booking guideline
 
+Accepted multicore extension (initial N947 endpoint implementation; complete generic integration remains TODO): see
+[shared booking](../multicore.md#6-mcu-wide-namespace-devices-and-booking) and
+[device management](../multicore.md#8-minimal-device-management-and-setup-ownership-transfer).
+Booking fixes the owner/client relationship and reserves its driver-owned shared
+region during setup. Local endpoint representatives share one authoritative
+booking identity; they cannot independently reconfigure the hardware. Namespace
+visibility is not permission to use a device. General Ethernet socket forwarding
+is excluded; Ethernet exposes remote status and bounded management only.
+
+All device representatives will support the minimal management handshake, with
+device-specific supported commands. This deliberately extends the non-goal of
+universal operational methods: it does not introduce a universal data-plane
+read/write API. ILLEGAL is reported to the SPS for contextual policy, not made
+an automatic driver FATAL. Enabling/disabling an already booked device does not
+create a runtime rebooking or hotplug contract.
+
 ## Purpose
 
 This document defines how a Luna subsystem acquires and configures a

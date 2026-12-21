@@ -315,3 +315,25 @@ validity and frontend operation against recorded/mock snapshots.
 Hardware verification records target CPU/task/ISR load with bridge connected,
 disconnected and repeatedly reconnecting. Monitor traffic must not create SPS
 deadline failures.
+
+## Qualified release codecs (2026-09-22)
+
+The current bridge explicitly accepts Luna releases 0.1.1 and 0.1.3 with its
+existing codec. Unknown releases remain incompatible; a decodable heartbeat
+alone does not authorize commands. The prior 0.1.1-only check prevented all
+normal polling against the N947 0.1.3 reference despite working USB transport.
+
+Qualification against the N947 reference built Sep 17 2026: normal bridge polling
+received identity, manifest, metadata, health, runtime and MCU inventory, with
+zero CRC/decode errors. CPU load, image-heap statistics and scheduler timing
+were populated. This is a functional exchange test, not USB endurance approval.
+Restart a running Python bridge after updating this code; no firmware flash is
+needed for this compatibility correction.
+
+The launcher banner identifies Luna-PLC 0.1.3; the monitor also lists the
+explicitly supported releases at startup. Timestamped console lines report
+connection changes with application/project ID, Luna version and MCU name.
+The MCU name is reported when its inventory arrives. An expired heartbeat or
+serial disconnect reports `Keine Verbindung`; reconnects are reported again.
+Unchanged state produces no additional lines. This observes the cached bridge
+state even without an open browser and does not add serial traffic.

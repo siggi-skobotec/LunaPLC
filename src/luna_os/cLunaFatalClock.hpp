@@ -50,8 +50,8 @@ inline void start() noexcept
 [[nodiscard]] inline uint32_t deadlineAfterMs(uint32_t milliseconds) noexcept
 {
     const uint64_t cycles =
-#if defined(CONFIG_SOC_MCXA156)
-        /* MCXA156 uses a 1 MHz OS timer, but DWT counts CPU cycles. */
+#if defined(CONFIG_SOC_MCXA156) || defined(CONFIG_SOC_MCXA346) || defined(CONFIG_SOC_MCXN947)
+        /* MCX kernel timers can run at 1 MHz; DWT counts CPU cycles. */
         (static_cast<uint64_t>(SystemCoreClock) * milliseconds) /
 #else
         (static_cast<uint64_t>(sys_clock_hw_cycles_per_sec()) * milliseconds) /

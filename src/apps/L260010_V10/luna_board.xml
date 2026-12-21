@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lunaRTOS luna-version="0.1" schema-version="0.1">
+    <board id="L260010_V10" rev="1.0">
+        <company>Universität zu Köln - II Physik</company>
+        <author>Siegurt Skoda</author>
+        <licence>CERN-OHL-P-2.0</licence>
+        <summary>Lüttgens Geschenk</summary>
+        <desc>Lüttgens Geschenk – kölsche Wortuhr mit NeoPixel-Matrix und externer RTC.</desc>
+        <processor id="MCXA346_0" vendor="NXP" family="MCX" model="A346" mpn="MCXA346VLL" package="LQFP-100" role="Wortuhr" zephyr-soc="mcxa346">
+            <core id="C0_M33F" name="C0" desc="Hauptkern">
+                <architecture>Cortex-M33</architecture>
+                <fpu>true</fpu>
+                <software type="firmware" build-management="luna">Lüttgens Geschenk</software>
+            </core>
+        </processor>
+    </board>
+</lunaRTOS>

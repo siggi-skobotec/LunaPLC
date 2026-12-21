@@ -5,7 +5,6 @@
 #include <zephyr/drivers/uart.h>
 #if defined(LUNA_E31B_PIT_UART)
 #include <fsl_lpuart.h>
-#include <zephyr/sys/printk.h>
 #endif
 
 namespace nsLunaPLC::nsCommunicationBuffer

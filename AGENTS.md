@@ -29,6 +29,12 @@ If these disagree: do not guess silently. Identify and resolve/report the confli
 
 Sibling workspace directories such as `../bootloader`, `../build`, `../modules`, `../zephyr` are generated/external. Do not modify persistent state outside the repository unless explicitly requested.
 
+Exception authorized by the project owner: use workspace `../temp/` for task-local
+test outputs, intermediate exports and temporary analysis files. Do not recreate
+`luna-plc/temp/`. Read [temporary workspace data](docs/luna_os/development/temporary-workspace-data.md)
+for path resolution, retention and cleanup rules. This permission does not extend
+to other sibling directories or override tool sandbox permissions.
+
 ```text
 docs/               architecture/design documentation
 hardware/           published hardware design sources/exports
@@ -70,6 +76,10 @@ Do not introduce new `LunaRTOS` / `luna-rtos` naming. Existing occurrences are l
   `docs/luna_os/realtime-execution.md`. They acknowledge/capture hardware and
   publish only consistent fixed-size state; preparation, parsing, policy,
   formatting and other post-processing belong outside interrupt context.
+  The prepared HF hardware-event path may perform bounded atomic GPIO/ADC
+  trigger actions as specified in `docs/luna_os/development/hf-system-events.md`.
+  Its configurable interrupt frequency must derive an exact 1-kHz logical tick;
+  Main/FastRun timing and FATAL deadlines refer to logical ticks, not HF IRQs.
 - The 10 ms LunaOS Main frame reserves 2 ticks for Input, 4 for Processing,
   2 for Output and 2 as explicit recovery margin. Timing overruns are measured
   and classified according to `docs/luna_os/realtime-execution.md`. One
@@ -98,6 +108,16 @@ Do not introduce new `LunaRTOS` / `luna-rtos` naming. Existing occurrences are l
   never choose it. The recommended fallback default is permanent fail-safe
   halt. Controlled automatic restart is permitted only when explicitly enabled
   for the target as defined in `docs/luna_os/error-handling.md`.
+
+## MULTICORE AND USER-MEMORY WORK
+
+Before changing core roles, inter-core communication, shared storage or PLC-object
+allocation, read the binding [Multicore](docs/luna_os/multicore.md) and
+[User-Memory](docs/luna_os/user-memory.md) guidelines. All PLC objects must use
+User-Memory; on multicore its backing is shared even for logically core-local
+objects. Physical placement does not grant access rights. The older work order
+is historical; bring-up reports describe verified implementation, not exceptions
+to the design. Remaining migration gaps must be stated explicitly.
 
 ## DeSAB WORK
 

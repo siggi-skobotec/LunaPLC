@@ -6,7 +6,7 @@ LOG_MODULE_REGISTER(luna_boot_identity, LOG_LEVEL_INF);
 
 fih_ret boot_uuid_init(void)
 {
-    LOG_INF("LUNA BOOTLOADER v1 target=%s mcu=%s core=%s",
+    LOG_INF("LUNA BOOTLOADER 0.1.3 target=%s mcu=%s core=%s",
             LUNA_BOOT_HARDWARE_ID, LUNA_BOOT_MCU, LUNA_BOOT_CORE);
     FIH_RET(FIH_SUCCESS);
 }

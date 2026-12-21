@@ -2,6 +2,15 @@
 
 Status: canonical diagnostics architecture
 
+Accepted multicore follow-on: [shared memory](multicore.md) uses the existing
+Luna namespace and device representatives for discovery. Compact driver-owned
+reports expose cross-core statistics without a Merker/MID per counter or a
+parallel diagnostic directory. A report is a consistent snapshot with freshness
+information; authoritative counters remain with their detecting owner. Device
+reports are readable after the explicit setup configuration-to-report handoff.
+System-message occupancy, high-water use and rejected submissions are bounded
+diagnostics. Lifetime-counter rules below remain unchanged.
+
 E31B adds [PIT service and binary panic diagnostics](development/e31b-pit-uart.md).
 Health publishes PIT callbacks, gaps over 150 us, maximum gap and callback
 cycles, callback durations at least 100 us, maximum tenth callback and DWT

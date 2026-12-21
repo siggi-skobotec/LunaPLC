@@ -81,6 +81,34 @@ M4-only reset operation on Verdin.
 
 ## Accepted follow-on design (not speculative implementation)
 
+
+Revision 2026-09-17: `cLuna` registers a logical core name, number and type
+(mainCore/auxiliaryCore) in a bounded debugger-readable shared list. Duplicate
+number/main role checks must be atomic with registration. MainCore validates
+firmware and expected participants, monitors real auxiliary progress and owns
+an active hardware watchdog. An auxiliary restart is a global fatal condition;
+independent-core recovery is outside initial scope. The historical N947 policy
+of disabling the accepted boot watchdog does not satisfy this new runtime
+requirement. Current deployment policy is whole-system restart after bounded FATAL handling;
+watchdog reset of FATAL is allowed. Auxiliary progress deadline is 100 ms.
+Firmware version identity is strict and updates always contain all core images.
+Binding rules are in [Multicore](../multicore.md); configured N947 timeout values
+and qualification are recorded in the [bring-up report](n947-multicore-bringup.md).
+
+
+
+The binding [User-Memory guideline](../user-memory.md) names `cSharedMemory`
+as the common MCU-managed storage foundation. All PLC objects use User-Memory;
+on multicore its entire backing must be shared, even for logically local objects.
+Selective local-heap placement is deferred to a future design revision.
+Its target HAL supplies region and inter-core primitives; common code supplies
+allocation policy. It delegates driver buffers and retains reservation/accounting
+rather than managing their payloads. Managed Merkers and the special global time
+object have separate access contracts. The arena requirements below remain in
+force, including reuse of `cMemArena`, checked setup allocation and physical
+accounting. This does not make every ordinary variable a managed shared object.
+
+
 The E31B EEPROM addition implements the small setup-only `uniqueId(buffer,
 capacity)` platform API: eight factory UID bytes, or zero for unsupported/invalid
 identity or insufficient capacity. See [dewpoint EEPROM](l260009-dewpoint-eeprom.md)
@@ -285,3 +313,10 @@ the boot default of 5 seconds; hardware watchdog remained active at 30 seconds.
 Separate deployment issue observed: Docker Compose references a nonexistent
 Docker network and cannot start the web stack. This is distinct from the fixed
 UART external abort; do not report PHP or sensor end-to-end operation as verified.
+
+## N947 shared-memory bring-up
+
+The first dual-core runtime, mailbox time distribution, fixed RAMX reservation,
+progress supervision and boot-to-runtime WWDT transition are described in the
+[N947 multicore implementation record](n947-multicore-bringup.md).
+The Marker remains a size fixture; no production EEPROM mechanism is implied.

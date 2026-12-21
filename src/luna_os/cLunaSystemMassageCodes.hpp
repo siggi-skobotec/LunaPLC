@@ -269,6 +269,8 @@ namespace nsLunaPLC
 	    // this event may need special handling.
 
 		realtime_clock_invalid_error = 0x00005033u,
+        realtime_clock_battery_warning = 0x00005042u,
+        // Battery absent/depleted, low, weak under load, or test/persistence error.
 
 		/* 0x00006000 .. 0x00006FFF: DeSAB/network/transport. */
 		desab_received_nack_warning = 0x00006002u,
@@ -297,6 +299,8 @@ namespace nsLunaPLC
 		/* 0x00007000 .. 0x00007FFF: required board/runtime devices. */
 		device_required_setup_fatal = 0x00007004u,
 		// A mandatory device could not be configured during the bounded setup phase.
+		neopixel_current_budget_error = 0x00007013u,
+		neopixel_transfer_error = 0x00007023u,
 
 
 		/***************/

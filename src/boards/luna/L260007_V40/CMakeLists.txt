@@ -1,6 +1,8 @@
 zephyr_library()
 
 if(CONFIG_MCUBOOT)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../../common/mcuboot/integration.cmake")
+  luna_mcuboot_component_set()
   if(CONFIG_MCUBOOT_UUID_CID)
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
       "${CMAKE_CURRENT_SOURCE_DIR}/update-identity.json")

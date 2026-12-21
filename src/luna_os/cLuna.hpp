@@ -20,6 +20,7 @@
 #ifndef LUNA_OS_CLUNA_HPP_
 #define LUNA_OS_CLUNA_HPP_
 
+#include "driver/mcu/shared/cSharedMemory.hpp"
 #include <cstdint>
 #include <atomic>
 #include <array>
@@ -36,6 +37,7 @@
 #include "cLunaSystemMassageCodes.hpp"
 #include "driver/mcu/vLunaMcu.hpp"
 #include "core/cOperatingProgram.hpp"
+#include "rtc/cLunaRtc.hpp"
 
 /**
  * @brief Synchronization semaphore for the LunaOS 1 kHz timer tick.
@@ -147,6 +149,35 @@ namespace nsLunaPLC
 		
 	public:
 			cLuna() noexcept;
+            explicit cLuna(sCoreIdentity identity) noexcept;
+            void completedCoreCycle() noexcept;
+            virtual void onCoreMessage(const sSystemMessage&) noexcept {}
+            sCoreIdentity coreIdentity() const noexcept { return core_identity_; }
+        private:
+            sCoreIdentity core_identity_{"local", 0, ecCoreType::mainCore};
+            bool multicore_=false;
+            nsRTC::cLunaRtc* rtc_=nullptr;
+            uint32_t rtc_report_entry_=UINT32_MAX;
+            nsRTC::ecBatteryState previous_battery_=nsRTC::ecBatteryState::unknown;
+            nsRTC::ecResult previous_battery_error_=nsRTC::ecResult::ok;
+            uint32_t monitor_session_=0;
+            nsRTC::ecResult previous_rtc_error_=nsRTC::ecResult::ok;
+            bool previous_rtc_oscillator_failed_=false;
+            bool setupRtcRuntime() noexcept;
+            void processRtc() noexcept;
+        public:
+            /** Fixed Luna service. Setup/main owner only; nullptr on auxiliary.
+             * Snapshot and set are serialized Luna thread-mode operations. */
+            nsRTC::cLunaRtc* rtc() noexcept {return rtc_;}
+            bool rtcSnapshot(nsRTC::sRtcSnapshot& out) noexcept;
+            template<typename T, typename... Args>
+            sLunaDeviceRegistrationResult registerUserDevice(const char* path,T*& device,Args&&... args) noexcept {
+                static_assert(alignof(T)<=8);
+                device=nullptr;
+                if(device_registry_.isSealed())return {ecLunaDeviceRegistryResult::registry_sealed};
+                void* storage=shared::allocateUserStorage(path,0x52544344U,sizeof(T));
+                return device_registry_.createDeviceInStorage(luna_namespace_,path,storage,device,std::forward<Args>(args)...);
+            }
 			vLunaMcu& mcu() noexcept { return platformMcu(); }
 			void requestShutdown() noexcept { operating_program_.requestShutdown(); }
 			void requestEmergencyStop() noexcept { operating_program_.requestEmergencyStop(); }

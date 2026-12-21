@@ -24,9 +24,12 @@ from ..monitor_protocol import Frame, Parser, encode, decode_pit, decode_panic, 
 from ..terminal import Terminal
 
 CORE, HEALTH, RUNTIME, LOGGING, L260009 = 0x00, 0x01, 0x02, 0x03, 0x80
-SUPPORTED_VERSION = [0, 1, 1]
+# Explicitly qualified Luna releases sharing this codec. Do not accept an
+# arbitrary newer release just because its heartbeat envelope can be decoded.
+SUPPORTED_VERSIONS = {(0, 1, 1), (0, 1, 3)}
 from ..monitor_projects.l260009 import L260009Mixin, COMMANDS, TAB, APPLICATION_ID as L260009_APPLICATION_ID
 from ..monitor_projects import PROJECTS, PROJECT_TITLES
+from ..monitor_projects import l260010
 from ..monitor_projects.l260007 import Thermocouple, APPLICATION_ID as L260007_APPLICATION_ID
 
 
@@ -40,6 +43,7 @@ class PendingCommand:
     completed: threading.Event = dataclasses.field(default_factory=threading.Event)
     sequence: int | None = None
     error: str | None = None
+    process: int = L260009
     deadline: float = dataclasses.field(default_factory=lambda: time.monotonic() + 1.0)
 
 
@@ -86,6 +90,129 @@ class MonitorBridge(L260009Mixin):
         self.observed_connection = "disconnected"
         self.health_window = deque(maxlen=64)
         self.thermocouple = Thermocouple()
+        self.word_clock_colors = None
+        self.word_clock_received = None
+        self.word_clock_simulation = None
+        self.word_clock_status_received = None
+        self.word_clock_led_test = None
+        self.word_clock_preview = None
+        self.rtc_pending = None
+
+    def rtc_command(self, body, *, acknowledge=False):
+        if not isinstance(body, dict) or any(type(body.get(k)) is not int for k in ("target_session", "target_generation")):
+            raise ValueError("RTC target session and generation must be integers")
+        with self.lock:
+            rtc = self.state.get("rtc") or {}
+            record = self.records.get("rtc") or {}
+            if (self._connection_locked()["state"] != "online" or not self.compatible or
+                    not rtc.get("hardware") or time.monotonic()-record.get("received_monotonic", 0)>6 or
+                    not any(p["id"]==CORE and p["capabilities"]&0x40 for p in self.state["manifest"])):
+                raise RuntimeError("RTC target is unavailable or stale")
+            if body.get("target_session") != self.target_session or body.get("target_generation") != self.target_generation:
+                raise RuntimeError("RTC target changed; refresh the page")
+            if self.rtc_pending is not None:
+                raise RuntimeError("RTC update already pending")
+            if acknowledge and not rtc.get("fault_unacknowledged"):
+                raise RuntimeError("No RTC fault to acknowledge")
+            command=PendingCommand(0x13 if acknowledge else 0x11,0,process=CORE,target_generation=self.target_generation,
+                target_session=self.target_session,deadline=time.monotonic()+3)
+            self.commands.put_nowait(command)
+            self.rtc_pending=command
+            return command
+
+    def _send_rtc(self, serial_port, command):
+        with self.lock:
+            if (command.target_generation!=self.target_generation or command.target_session!=self.target_session or
+                    self._connection_locked()["state"]!="online" or time.monotonic()>command.deadline):
+                command.error="RTC target changed or command expired"
+                command.completed.set()
+                if self.rtc_pending is command:self.rtc_pending=None
+                return
+        try:
+            payload=struct.pack("<II",command.target_session,self.host_session)
+            if command.sub_id==0x11:
+                payload+=struct.pack("<q",int(time.time()))
+            command.sequence=self._write(serial_port,CORE,command.sub_id,payload)
+        except (OSError,self.serial_module.SerialException) as error:
+            command.error=str(error);command.completed.set()
+            with self.lock:
+                if self.rtc_pending is command:self.rtc_pending=None
+
+    def _rtc_ack(self, payload):
+        if len(payload)!=20 or payload[2]!=1:raise ValueError("RTC acknowledgement")
+        sequence,schema,result,target,host,timestamp=struct.unpack("<HBBIIq",payload)
+        with self.lock:
+            command=self.rtc_pending
+            if (command is None or sequence!=command.sequence or target!=command.target_session or
+                    host!=self.host_session or command.target_generation!=self.target_generation):return
+            operation="acknowledgement" if command.sub_id==0x13 else "update"
+            command.error=None if result==0 else f"RTC {operation} rejected (status {result})"
+            if command.sub_id==0x11:
+                self.state["rtc_update"]={"result":result,"timestamp":str(timestamp),"sequence":sequence}
+            command.completed.set();self.rtc_pending=None
+
+    def word_clock_snapshot(self):
+        with self.lock:
+            connection = self._connection_locked()
+            fresh = (self.application_id == l260010.APPLICATION_ID and connection["state"] == "online"
+                     and self.word_clock_received is not None
+                     and time.monotonic() - self.word_clock_received <= 3.0)
+            status_fresh = (fresh and self.word_clock_status_received is not None
+                            and time.monotonic() - self.word_clock_status_received <= 3.0)
+            test = self.word_clock_led_test if fresh else None
+            preview = self.word_clock_preview if status_fresh else None
+            if preview and time.monotonic() - preview[0] > 3.0:
+                preview = None
+            test_phase = test[1] if test is not None and time.monotonic() - test[0] <= 3.0 else None
+            return {"api_version": 1, "connection": connection, "generation": self.target_generation,
+                    "data": {"matrix": l260010.matrix_letters(),
+                             "colors": self.word_clock_colors if fresh else None,
+                             "simulation_supported": status_fresh,
+                             "simulation_minute": self.word_clock_simulation if status_fresh else None,
+                             "led_test_phase": test_phase,
+                             "preview": preview[1] if preview else None}}
+
+    def word_clock_command(self, body, *, led_test=False, control=False):
+        field = "mode" if control else "enabled" if led_test else "minute"
+        if not isinstance(body, dict) or set(body) != {"target_session", "generation", field}:
+            raise ValueError("Invalid word clock request")
+        value = body[field]
+        if type(body["target_session"]) is not int or type(body["generation"]) is not int:
+            raise ValueError("Invalid word clock session")
+        if led_test and type(value) is not bool:
+            raise ValueError("Invalid LED test state")
+        if control and value not in l260010.MODES:
+            raise ValueError("Invalid word clock mode")
+        if not control and not led_test and value is not None and (type(value) is not int or not 0 <= value < 1440):
+            raise ValueError("Invalid simulation time")
+        with self.lock:
+            if (self.application_id != l260010.APPLICATION_ID or self._connection_locked()["state"] != "online"
+                    or self.flow_paused or body["target_session"] != self.target_session
+                    or body["generation"] != self.target_generation
+                    or not any(p["id"] == l260010.PROCESS_ID and p["capabilities"] & 2 for p in self.state["manifest"])):
+                raise RuntimeError("Word clock service or target session unavailable")
+            if self.word_clock_led_test and self.word_clock_led_test[1] >= 6:
+                raise RuntimeError("Wait for the commissioning sequence to finish")
+            if control:
+                if not self.word_clock_preview or time.monotonic() - self.word_clock_preview[0] > 3.0:
+                    raise RuntimeError("Word clock preview unavailable")
+                payload = struct.pack("<IIB", self.target_session, self.host_session, l260010.MODES.index(value))
+            elif led_test:
+                test = self.word_clock_led_test
+                if test is None or time.monotonic() - test[0] > 3.0:
+                    raise RuntimeError("LED test status unavailable")
+                if value and self.word_clock_simulation is not None:
+                    raise RuntimeError("End the simulation before starting the LED test")
+                payload = struct.pack("<IIB", self.target_session, self.host_session, value)
+            else:
+                if value is not None and self.word_clock_led_test and self.word_clock_led_test[1]:
+                    raise RuntimeError("End the LED test before starting the simulation")
+                payload = struct.pack("<IIH", self.target_session, self.host_session,
+                                      0xFFFF if value is None else value)
+            command = PendingCommand(7 if control else 5 if led_test else 3, 0, payload=payload, process=l260010.PROCESS_ID,
+                                     target_generation=self.target_generation, target_session=self.target_session)
+            self.commands.put_nowait(command)
+            return command
 
     def thermocouple_snapshot(self):
         with self.lock:
@@ -169,7 +296,7 @@ class MonitorBridge(L260009Mixin):
             for key, record in self.records.items():
                 age = max(0, int((now - record["received_monotonic"]) * 1000))
                 category = key.split("/", 1)[0]
-                threshold = {"heartbeat": 3000, "health": 6000, "runtime": 30000, "mcu": 6000,
+                threshold = {"heartbeat": 3000, "health": 6000, "runtime": 30000, "mcu": 6000, "rtc": 6000,
                              "sensors": 3000, "can_buses": 24000, "settings": 6000}.get(category)
                 metadata[key] = {k: v for k, v in record.items() if k != "received_monotonic"}
                 metadata[key].update({"age_ms": age, "stale_after_ms": threshold,
@@ -299,6 +426,7 @@ class MonitorBridge(L260009Mixin):
         next_health_request = 0.0
         next_runtime_request = 0.5
         next_mcu_request = 0.5
+        next_rtc_request = 0.6
         next_can_request = 0.75
         next_can_bus = 0
         next_history_request = 0.0
@@ -323,6 +451,8 @@ class MonitorBridge(L260009Mixin):
             with self.lock:
                 self._observe_connection_locked()
             ready = self.compatible and self.target_session is not None
+            adapter = PROJECTS.get(self.application_id) if ready else None
+            project_process = adapter.PROCESS_ID if adapter else None
             if ready and scheduled_generation != self.target_generation:
                 next_host_heartbeat = now
                 next_health_request = now + 0.25
@@ -335,7 +465,7 @@ class MonitorBridge(L260009Mixin):
             if ready and not self.flow_paused and now >= next_host_heartbeat:
                 self._write(serial_port, CORE, 0x08,
                             struct.pack("<IBBB", self.host_session, 0,
-                                        L260009 if self.project_supported() else 0, 0))
+                                        project_process if project_process is not None else CORE, 0))
                 next_host_heartbeat = now + 1.0
             if ready and (self.state.get("heartbeat") or {}).get("flags", 0) & 8:
                 # Keep advertising our interest, but do not burden the leased endpoint.
@@ -350,8 +480,8 @@ class MonitorBridge(L260009Mixin):
                     any(p["id"] == CORE and p["capabilities"] & 0x20 for p in self.state["manifest"])):
                 self._write(serial_port, CORE, 0x0D)
                 next_mcu_request = now + 2.0
-            if ready and self.project_supported() and not self.flow_paused and now >= next_can_request:
-                adapter = PROJECTS[self.application_id]
+            if (project_process is not None and not self.flow_paused and now >= next_can_request and
+                    (adapter is not l260010 or any(p["id"] == project_process for p in self.state["manifest"]))):
                 request, next_can_bus = adapter.poll_request(next_can_bus)
                 self._write(serial_port, *request)
                 if self.application_id == L260009_APPLICATION_ID and any(p["id"] == L260009 and p["capabilities"] & 0x40 for p in self.state["manifest"]):
@@ -375,6 +505,14 @@ class MonitorBridge(L260009Mixin):
                 self._write(serial_port, CORE, 0x0B)
                 details_generation = self.target_generation
                 next_details_request = now + 2.0
+            if (ready and not self.flow_paused and now>=next_rtc_request and
+                    any(p["id"]==CORE and p["capabilities"]&0x40 for p in self.state["manifest"])):
+                self._write(serial_port,CORE,0x0F)
+                next_rtc_request=now+2
+            with self.lock:
+                if self.rtc_pending is not None and now>self.rtc_pending.deadline:
+                    self.rtc_pending.error="RTC acknowledgement timed out; result unknown"
+                    self.rtc_pending.completed.set();self.rtc_pending=None
             self._drain_commands(serial_port)
 
     def _write(self, serial_port: Any, process: int, sub_id: int, payload: bytes = b"") -> int:
@@ -391,13 +529,24 @@ class MonitorBridge(L260009Mixin):
                 command = self.commands.get_nowait()
             except queue.Empty:
                 return
+            if command.process == CORE:
+                self._send_rtc(serial_port,command)
+                continue
             try:
                 if command.target_generation is not None and command.target_generation != self.target_generation:
                     command.error = ui_message("target_generation_changed_before_transmission", "en")
-                elif not self.project_supported():
+                elif not self.project_supported() or PROJECTS[self.application_id].PROCESS_ID != command.process:
                     command.error = ui_message("project_changed_before_transmission", "en")
                 elif time.monotonic() > command.deadline:
                     command.error = ui_message("command_expired_before_uart_transmission", "en")
+                elif command.process == l260010.PROCESS_ID:
+                    with self.lock:
+                        current = (command.target_session == self.target_session and
+                                   self._connection_locked()["state"] == "online")
+                    if not current:
+                        command.error = "Simulation target is offline or changed"
+                    else:
+                        command.sequence = self._write(serial_port, command.process, command.sub_id, command.payload)
                 else:
                     if self.application_id == L260007_APPLICATION_ID:
                         with self.lock:
@@ -467,20 +616,54 @@ class MonitorBridge(L260009Mixin):
                 self._metadata(frame.payload)
             elif frame.process == CORE and frame.sub_id == 0x0E:
                 self._mcu(frame.payload)
+            elif frame.process == CORE and frame.sub_id == 0x10:
+                from ..rtc.monitor import decode
+                item=decode(frame.payload)
+                with self.lock:
+                    self._publish_locked("rtc",self.state.get("rtc"),item)
+                    self.state["rtc"]=item
+            elif frame.process == CORE and frame.sub_id == 0x12:
+                self._rtc_ack(frame.payload)
             elif frame.process == CORE and frame.sub_id in (0x06, 0x07):
                 self.flow_paused = frame.sub_id == 0x06
             elif frame.process == HEALTH and frame.sub_id == 0x01:
                 self._health(frame.payload)
             elif frame.process == RUNTIME and frame.sub_id == 0x01:
                 self._runtime(frame.payload)
+            elif (self.compatible and self.application_id == l260010.APPLICATION_ID
+                  and frame.process == l260010.PROCESS_ID and frame.sub_id == 1):
+                colors = l260010.decode_snapshot(frame.payload)
+                with self.lock:
+                    self.word_clock_colors = colors
+                    self.word_clock_received = time.monotonic()
+            elif (self.compatible and self.application_id == l260010.APPLICATION_ID
+                  and frame.process == l260010.PROCESS_ID and frame.sub_id == 4):
+                minute, = struct.unpack("<H", frame.payload)
+                if minute != 0xFFFF and minute >= 1440:
+                    raise ValueError("Invalid simulated minute")
+                with self.lock:
+                    self.word_clock_simulation = None if minute == 0xFFFF else minute
+                    self.word_clock_status_received = time.monotonic()
+            elif (self.compatible and self.application_id == l260010.APPLICATION_ID
+                  and frame.process == l260010.PROCESS_ID and frame.sub_id == 6):
+                phase, = struct.unpack("<B", frame.payload)
+                if phase > 8:
+                    raise ValueError("Invalid LED test phase")
+                with self.lock:
+                    self.word_clock_led_test = (time.monotonic(), phase)
+            elif (self.compatible and self.application_id == l260010.APPLICATION_ID
+                  and frame.process == l260010.PROCESS_ID and frame.sub_id == 8):
+                preview = l260010.decode_preview(frame.payload)
+                with self.lock:
+                    self.word_clock_preview = (time.monotonic(), preview)
             elif self.project_supported() and self.application_id == L260007_APPLICATION_ID and frame.process == 0x80:
                 with self.lock:
                     self.thermocouple.accept(frame.sub_id, frame.payload)
-            elif self.project_supported() and frame.process == L260009 and frame.sub_id == 0x01:
+            elif self.compatible and self.application_id == L260009_APPLICATION_ID and frame.process == L260009 and frame.sub_id == 0x01:
                 self._sensor(frame.payload)
-            elif self.project_supported() and frame.process == L260009 and frame.sub_id == 0x03:
+            elif self.compatible and self.application_id == L260009_APPLICATION_ID and frame.process == L260009 and frame.sub_id == 0x03:
                 self._can(frame.payload)
-            elif self.project_supported() and frame.process == L260009 and frame.sub_id == 0x05:
+            elif self.compatible and self.application_id == L260009_APPLICATION_ID and frame.process == L260009 and frame.sub_id == 0x05:
                 self._settings(frame.payload)
             elif frame.process == LOGGING and frame.sub_id == 0x01 and len(frame.payload) >= 4:
                 self._log(frame.payload[4:].decode("utf-8", "replace"))
@@ -502,7 +685,7 @@ class MonitorBridge(L260009Mixin):
                 "flags": fields[11], "last_error": fields[12],
                 "restart_count": fields[13], "process_count": fields[14]}
         now = time.monotonic()
-        compatible = item["version"] == SUPPORTED_VERSION
+        compatible = tuple(item["version"]) in SUPPORTED_VERSIONS
         with self.lock:
             restarted = (self.target_uptime_ms is not None and
                          item["uptime_ms"] < self.target_uptime_ms)
@@ -511,9 +694,20 @@ class MonitorBridge(L260009Mixin):
                 self.records.clear()
                 self.health_window.clear()
                 self.thermocouple = Thermocouple()
+                self.word_clock_colors = None
+                self.word_clock_received = None
+                self.word_clock_simulation = None
+                self.word_clock_status_received = None
+                self.word_clock_led_test = None
+                self.word_clock_preview = None
                 self.state["health"] = None
                 self.state.pop("metadata", None)
                 self.state.pop("mcu", None)
+                self.state.pop("rtc", None)
+                self.state.pop("rtc_update", None)
+                if self.rtc_pending is not None:
+                    self.rtc_pending.error="RTC target session changed"
+                    self.rtc_pending.completed.set();self.rtc_pending=None
                 self.state["heartbeat"] = None
                 self.state["runtime"] = None
                 self.state.pop("panic", None)
@@ -686,13 +880,51 @@ class MonitorBridge(L260009Mixin):
                               "received_unix_ms": int(time.time() * 1000)})
 
 
+class MonitorConsoleStatus:
+    """Timestamped changes from cached state; never opens or polls the UART."""
+
+    def __init__(self, bridge, emit=None):
+        self.bridge = bridge
+        self.emit = emit or (lambda line: print(line, flush=True))
+        self.previous = None
+
+    def poll(self):
+        snapshot = self.bridge.snapshot()
+        connection, data = snapshot["connection"], snapshot["data"]
+        state = connection["state"]
+        if state in ("online", "busy", "incompatible"):
+            heartbeat = data.get("heartbeat") or {}
+            version = ".".join(str(v) for v in heartbeat.get("version", [])) or "unbekannt"
+            project = heartbeat.get("application_id")
+            identity = f"0x{project:08X}" if project is not None else "unbekannt"
+            mcu = (data.get("mcu") or {}).get("name", "noch nicht gemeldet")
+            # Device strings must not inject terminal controls or extra log lines.
+            mcu = "".join(c if c.isprintable() else "?" for c in str(mcu))[:120]
+            label = {"online": "Verbunden", "busy": "Verbunden (belegt)",
+                     "incompatible": "Inkompatible Luna-Version"}[state]
+            message = f"{label} | ID {identity} | Luna {version} | MCU {mcu}"
+            key = (state, connection.get("session_id"), message)
+        else:
+            message = "Keine Verbindung"
+            key = ("offline",)
+        if key != self.previous:
+            self.previous = key
+            self.emit(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}")
+
+
 class MonitorHTTPServer(ThreadingHTTPServer):
     """Bound HTTP workers independently of the single UART actor."""
     daemon_threads = True
 
     def __init__(self, *args, **kwargs):
         self.slots = threading.BoundedSemaphore(16)
+        self.console_status = None
         super().__init__(*args, **kwargs)
+
+    def service_actions(self):
+        # Runs even without browser requests, so heartbeat expiry is visible.
+        if self.console_status is not None:
+            self.console_status.poll()
 
     def process_request(self, request, client_address):
         if not self.slots.acquire(blocking=False):
@@ -735,15 +967,20 @@ def _handler(bridge: MonitorBridge, web_file: Path, updater=None) -> type[BaseHT
                 self._json(HTTPStatus.OK, bridge.diagnostic_snapshot())
             elif path.path == "/api/v1/tabs":
                 with bridge.lock:
-                    available = bridge.project_supported() and any(p["id"] == L260009 for p in bridge.state["manifest"])
-                    tabs = [PROJECTS[bridge.application_id].TAB] if available else []
+                    adapter = PROJECTS.get(bridge.application_id) if bridge.compatible else None
+                    tabs = []
+                    if adapter and (adapter is l260010 or adapter.PROCESS_ID is None or any(
+                            p["id"] == adapter.PROCESS_ID for p in bridge.state["manifest"])):
+                        tabs = [adapter.TAB]
                 self._json(HTTPStatus.OK, {"api_version": 1, "data": tabs})
+            elif path.path == "/api/v1/word-clock":
+                self._json(HTTPStatus.OK, bridge.word_clock_snapshot())
             elif path.path == "/api/v1/thermocouple":
                 self._json(HTTPStatus.OK, bridge.thermocouple_snapshot())
             elif path.path in ("/locales/de.json", "/locales/en.json"):
                 asset = web_file.parent / path.path.lstrip("/")
                 self._bytes(HTTPStatus.OK, asset.read_bytes(), "application/json; charset=utf-8")
-            elif path.path in ("/i18n.js", "/expert-mode.js", "/luna_banner.png", "/luna_background.png", "/projects/l260009.html", "/projects/l260009.js", "/projects/l260007.html", "/projects/l260007.js"):
+            elif path.path in ("/i18n.js", "/expert-mode.js", "/luna_banner.png", "/luna_background.png", "/projects/l260009.html", "/projects/l260009.js", "/projects/l260007.html", "/projects/l260007.js", "/projects/l260010.html", "/projects/l260010.js"):
                 name = path.path.rsplit("/", 1)[1]
                 asset = web_file.parent / name
                 if not asset.is_file():
@@ -757,7 +994,7 @@ def _handler(bridge: MonitorBridge, web_file: Path, updater=None) -> type[BaseHT
             elif path.path == "/api/v1/system":
                 state = bridge.snapshot()
                 state["data"] = {key: state["data"].get(key) for key in
-                                 ("heartbeat", "identity", "metadata", "mcu", "diagnostics", "panic")}
+                                 ("heartbeat", "identity", "metadata", "mcu", "rtc", "rtc_update", "diagnostics", "panic")}
                 self._json(HTTPStatus.OK, state)
             elif path.path == "/api/v1/runtime":
                 self._json(HTTPStatus.OK, bridge.snapshot("runtime"))
@@ -794,6 +1031,47 @@ def _handler(bridge: MonitorBridge, web_file: Path, updater=None) -> type[BaseHT
                 self._json(HTTPStatus.NOT_FOUND, {"error": ui_message("not_found", "en")})
 
         def do_POST(self) -> None:  # noqa: N802 - BaseHTTPRequestHandler API
+            word_clock_action = urlsplit(self.path).path
+            if word_clock_action in ("/api/v1/word-clock/simulation", "/api/v1/word-clock/led-test",
+                                     "/api/v1/word-clock/control"):
+                try:
+                    origin = self.headers.get("Origin")
+                    if self.headers.get("Sec-Fetch-Site") == "cross-site" or (origin and
+                            urlsplit(origin).netloc != self.headers.get("Host")):
+                        raise ValueError("cross_origin_request_denied")
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if not 1 <= length <= 256:
+                        raise ValueError("invalid_body_size")
+                    command = bridge.word_clock_command(json.loads(self.rfile.read(length)),
+                                                        led_test=word_clock_action.endswith("/led-test"),
+                                                        control=word_clock_action.endswith("/control"))
+                    if not command.completed.wait(1.5) or command.error:
+                        self._json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": command.error or "UART transmission unconfirmed"})
+                    else:
+                        self._json(HTTPStatus.ACCEPTED, {"status": "sent"})
+                except (ValueError, TypeError) as error:
+                    self._json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+                except (RuntimeError, queue.Full) as error:
+                    self._json(HTTPStatus.CONFLICT, {"error": str(error)})
+                return
+            rtc_action=urlsplit(self.path).path
+            if rtc_action in ("/api/v1/rtc/set-pc-time", "/api/v1/rtc/acknowledge-fault"):
+                try:
+                    origin=self.headers.get("Origin")
+                    if self.headers.get("Sec-Fetch-Site")=="cross-site" or (origin and urlsplit(origin).netloc!=self.headers.get("Host")):
+                        raise ValueError("cross_origin_request_denied")
+                    length=int(self.headers.get("Content-Length","0"))
+                    if not 1<=length<=256:raise ValueError("invalid_body_size")
+                    command=bridge.rtc_command(json.loads(self.rfile.read(length)),
+                                               acknowledge=rtc_action.endswith("/acknowledge-fault"))
+                    if not command.completed.wait(3.5) or command.error:
+                        self._json(HTTPStatus.SERVICE_UNAVAILABLE,{"error":command.error or "RTC acknowledgement timeout; result unknown"})
+                    else:self._json(HTTPStatus.OK,{"status":"acknowledged" if command.sub_id==0x13 else "updated"})
+                except (ValueError,TypeError,KeyError) as error:
+                    self._json(HTTPStatus.BAD_REQUEST,{"error":str(error)})
+                except (RuntimeError,queue.Full) as error:
+                    self._json(HTTPStatus.CONFLICT,{"error":str(error)})
+                return
             if urlsplit(self.path).path.startswith("/api/v1/update/"):
                 try:
                     if updater is None:
@@ -804,7 +1082,8 @@ def _handler(bridge: MonitorBridge, web_file: Path, updater=None) -> type[BaseHT
                         raise ValueError("cross_origin_request_denied")
                     length = int(self.headers.get("Content-Length", "0"))
                     action = urlsplit(self.path).path.rsplit("/", 1)[1]
-                    limit = 2 * 1024 * 1024 if action == "preview" else 256
+                    from ..firmware_bundle import MAX_BUNDLE_BYTES
+                    limit = MAX_BUNDLE_BYTES if action == "preview" else 256
                     if not 1 <= length <= limit:
                         raise ValueError("invalid_body_size")
                     data = self.rfile.read(length)
@@ -923,7 +1202,11 @@ def run(port: str, baud: int, host: str, http_port: int, open_browser: bool,
     url = f"http://{host}:{server.server_address[1]}/"
     print(f" + monitor UART: {terminal.bright_green(port)} at {baud} baud")
     print(f" + monitor web:  {terminal.bright_green(url)}")
+    versions = ", ".join(".".join(map(str, v)) for v in sorted(SUPPORTED_VERSIONS))
+    print(f" + unterstützte Luna-Versionen: {versions}")
     print(" + stop with Ctrl+C")
+    server.console_status = MonitorConsoleStatus(bridge)
+    server.console_status.poll()
     bridge.start()
     if open_browser:
         webbrowser.open(url)

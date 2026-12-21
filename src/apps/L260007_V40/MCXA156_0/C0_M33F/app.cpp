@@ -13,13 +13,11 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
 #include <zephyr/drivers/gpio.h>
-#include <zephyr/sys/printk.h>
 #include <zephyr/init.h>
 #include <zephyr/drivers/sensor.h>
 #include <zephyr/drivers/eeprom.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/sys/ring_buffer.h>
-#include <zephyr/dfu/mcuboot.h>
 
 #include "luna_os/app/cINA351.hpp"
 #include "luna_os/core/cTaskManager.hpp"
@@ -29,7 +27,7 @@
 
 #include "common/tools.h"
 #include "cThermocoupleMonitor.hpp"
-#include "cFirmwareUpdate.hpp"
+#include "boards/common/mcuboot/update_service.hpp"
 #include "luna_os/driver/zephyr/USBService.hpp"
 #include "config/luna_project_ids.hpp"
 #include "luna_os/driver/zephyr/cLunaLogBackend.hpp"
@@ -63,7 +61,6 @@ class cSPS: public cvCycleCallback
 	cLuna *luna;
 
 	uint32_t cycels = 0U;
-	bool boot_image_confirmed = false;
 	
 	nsSPS::cADC_MCU_Channel *adc_thermocouple = nullptr;
 	nsSPS::cADC_MCU_Channel *adc_system_voltage = nullptr;
@@ -101,13 +98,13 @@ class cSPS: public cvCycleCallback
 	float readMcuTemperature()
 	{
 	    if (!device_is_ready(mcu_temp_dev)) {
-	        printk("MCU temperature sensor not ready\n");
+	        LOG_INF("MCU temperature sensor not ready\n");
 	        return false;
 	    }
 
 	    int ret = sensor_sample_fetch(mcu_temp_dev);
 	    if (ret != 0) {
-	        printk("sensor_sample_fetch failed: %d\n", ret);
+	        LOG_INF("sensor_sample_fetch failed: %d\n", ret);
 	        return false;
 	    }
 
@@ -120,7 +117,7 @@ class cSPS: public cvCycleCallback
 	    );
 
 	    if (ret != 0) {
-	        printk("sensor_channel_get failed: %d\n", ret);
+	        LOG_INF("sensor_channel_get failed: %d\n", ret);
 	        return false;
 	    }
 
@@ -153,7 +150,7 @@ class cSPS: public cvCycleCallback
 		        nsCommunicationBuffer::ecUARTResult::ok) return false;
 		sLunaMonitorSystemSetup setup{};
 		setup.identity = {nsLunaProjectIdentity::l260007_sensor, LUNA_ID,
-                          __DATE__ " " __TIME__, "0.1.1+14"};
+                          __DATE__ " " __TIME__, "0.1.3+1"};
 		setup.memory_provider = [](void*) noexcept -> sLunaMonitorMemorySnapshot {
 			const auto ram = platformMcu().heapSnapshot();
 			return {ram.valid, ram.free_bytes, ram.total_bytes};
@@ -171,7 +168,7 @@ class cSPS: public cvCycleCallback
             !luna->configureMonitorPeer(usb_debug, setup)) return false;
 #endif
 #if defined(CONFIG_LUNA_USB_UPDATE)
-        if (!setupFirmwareUpdate(*luna)) return false;
+        if (!::luna::update::setup(*luna, setup.target_session_id, 30000U)) return false;
 #endif
         if (!setupUSBService()) return false;
 #endif
@@ -376,21 +373,11 @@ public:
 	{
 		if(cycle_slot == ecTaskQueue::processing)
 		{
-			/* Reaching the first cyclic processing pass proves that board setup,
-			 * LunaOS setup and the 1-kHz scheduler have all started. Image
-			 * acceptance is project policy and therefore stays out of LunaOS.
-			 */
-			if (!this->boot_image_confirmed)
-			{
-				if (!boot_is_img_confirmed() && boot_write_img_confirmed() != 0)
-				{
-					LOG_ERR("MCUboot image confirmation failed");
-					k_oops();
-					return;
-				}
-				this->boot_image_confirmed = true;
-				LOG_INF("MCUboot image confirmed");
-			}
+            // Preserve the existing startup criterion: the first normal
+            // processing pass. Durable acceptance is now handled in SAFE.
+#if defined(CONFIG_LUNA_USB_UPDATE)
+            ::luna::update::reportHealthy(true);
+#endif
 
 			const uint64_t now_ms = luna->ms();
 			if (adc_thermocouple->hasNewValue()) last_adc_ms = now_ms;

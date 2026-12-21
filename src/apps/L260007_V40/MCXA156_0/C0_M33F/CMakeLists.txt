@@ -21,13 +21,12 @@ include("${LUNA_PROJECT_ROOT}/config/conf_zephyr.cmake")
 project(l260007_bringup LANGUAGES C CXX)
 
 if(CONFIG_LUNA_USB_UPDATE)
-  string(REPLACE "-" "" luna_cid_hex "${luna_image_cid}")
-  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," luna_cid_bytes "${luna_cid_hex}")
-  configure_file(luna-update-identity.h.in "${CMAKE_CURRENT_BINARY_DIR}/luna-update-identity.h" @ONLY)
-  target_include_directories(app PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
-    "${ZEPHYR_MCUBOOT_MODULE_DIR}/boot/bootutil/include"
-    "${ZEPHYR_MCUBOOT_MODULE_DIR}/boot/zephyr/include")
-  target_sources(app PRIVATE cFirmwareUpdate.cpp)
+  target_sources(app PRIVATE
+    "${LUNA_PROJECT_ROOT}/common/firmware/journal.c"
+    "${LUNA_PROJECT_ROOT}/common/firmware/image_set.c"
+    "${LUNA_PROJECT_ROOT}/boards/common/mcuboot/transaction_storage.c"
+    "${LUNA_PROJECT_ROOT}/boards/common/mcuboot/update_service.cpp")
+  target_include_directories(app PRIVATE "${LUNA_PROJECT_ROOT}/common/firmware")
 endif()
 
 target_compile_definitions(app PRIVATE

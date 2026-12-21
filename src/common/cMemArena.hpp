@@ -85,6 +85,8 @@ public:
      * This operation is constant-time.
      */
     void reset();
+    /** Checked absolute-address alignment. Setup only; nullptr on exhaustion. */
+    void* allocate(size_t bytes, size_t alignment) noexcept;
 
     /**
      * @brief Creates an object inside the arena.

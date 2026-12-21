@@ -1,0 +1,54 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+#include <nxp/mcx/MCXA346VLL-pinctrl.h>
+
+&pinctrl {
+	lpuart0_default: lpuart0_default {
+		rx {
+			pinmux = <LPUART0_RXD_P0_2>;
+			drive-strength = "high";
+			slew-rate = "fast";
+			input-enable;
+		};
+
+		tx {
+			pinmux = <LPUART0_TXD_P0_3>;
+			drive-strength = "low";
+			slew-rate = "fast";
+			bias-pull-up;
+		};
+	};
+
+	lpuart1_default: lpuart1_default {
+		rx {
+			pinmux = <LPUART1_RXD_P1_8>;
+			drive-strength = "low";
+			slew-rate = "fast";
+			input-enable;
+		};
+
+		tx {
+			pinmux = <LPUART1_TXD_P1_9>;
+			drive-strength = "low";
+			slew-rate = "fast";
+		};
+	};
+
+	lpi2c0_default: lpi2c0_default {
+		group1 {
+			pinmux = <LPI2C0_SDA_P0_16>, <LPI2C0_SCL_P0_17>;
+			drive-strength = "low";
+			drive-open-drain;
+			input-enable;
+			slew-rate = "fast";
+		};
+	};
+
+	lpspi0_default: lpspi0_default {
+		group1 {
+			pinmux = <LPSPI0_SDO_P1_0>;
+			drive-strength = "low";
+			slew-rate = "fast";
+		};
+	};
+};

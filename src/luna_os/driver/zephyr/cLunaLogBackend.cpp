@@ -10,11 +10,6 @@
 #include <zephyr/logging/log_output.h>
 
 #include <atomic>
-#include <zephyr/sys/libc-hooks.h>
-#include <zephyr/sys/printk.h>
-extern "C" {
-#include <zephyr/sys/printk-hooks.h>
-}
 
 namespace
 {
@@ -109,11 +104,7 @@ bool attach(
             log_backend_get_by_name("log_backend_uart"); stock != nullptr)
     { log_backend_disable(stock); }
     log_backend_enable(&luna_cuart, nullptr, CONFIG_LOG_MAX_LEVEL);
-#if defined(LUNA_E31B_PIT_UART) || defined(CONFIG_SOC_MIMX8MM6_M4)
-    // stdout's console hook otherwise bypasses LOG_PRINTK and the Luna ring.
-    __stdout_hook_install([](int c) -> int { printk("%c", c); return c; });
-    __printk_hook_install([](int c) -> int { return c; });
-#endif
+
     return true;
 }
 

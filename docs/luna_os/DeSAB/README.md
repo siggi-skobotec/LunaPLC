@@ -37,6 +37,10 @@ provides navigation and does not redefine those rules.
 
 ## Related LunaOS contracts
 
+- [Multicore](../multicore.md) — binding main-core DeSAB ownership and device
+  management; a later router-level bridge remains deferred.
+- [User-Memory](../user-memory.md) — binding PLC-object placement and access.
+
 - [Namespace architecture](../namespace/namespace-architecture.md)
 - [Device Registry](../devices/device-registry.md)
 - [Device booking](../devices/device-booking.md)

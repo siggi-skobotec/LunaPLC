@@ -1,0 +1,83 @@
+<style>
+  .word-clock {
+    background: var(--panel-bg, #18212c);
+    border: 1px solid #314052;
+    border-radius: 10px;
+    margin: 18px 0;
+    padding: clamp(10px, 3vw, 20px);
+  }
+  .word-clock table, .word-clock .controls { max-width: 38rem; margin-inline: auto; }
+  .word-clock h2 { font-size: 1.15rem; margin: 0 0 .75rem; }
+  .word-clock form, .word-clock .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .word-clock button, .word-clock select {
+    background: #233244;
+    border: 1px solid #526375;
+    border-radius: 6px;
+    color: inherit;
+    padding: .5rem .75rem;
+  }
+  .word-clock button, .word-clock select { font: inherit; cursor: pointer; }
+  .word-clock :disabled { opacity: .6; cursor: default; }
+  .word-clock .primary { background: #204c78; border-color: #609ad3; }
+  .word-clock .mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; justify-content: space-between; }
+  .word-clock .mode-row h2 { margin: 0; }
+  .word-clock .mode-row + .buttons { margin-top: .75rem; }
+  .word-clock .preview-status { color: #b7cde4; font-variant-numeric: tabular-nums; }
+  .word-clock output { display: block; margin-top: .5rem; }
+  .word-clock table { border-collapse: separate; border-spacing: 2px; table-layout: fixed; width: 100%; }
+  .word-clock td {
+    aspect-ratio: 1;
+    background: #000;
+    color: #fff;
+    font: 600 clamp(.55rem, 3vw, 1.15rem)/1.8 ui-monospace, monospace;
+    padding: 0;
+    text-align: center;
+  }
+</style>
+<main lang="de">
+  <section class="word-clock preview-panel" aria-labelledby="preview-title">
+    <div class="controls">
+      <div class="mode-row">
+        <h2 id="preview-title">Übergangsanimation</h2>
+        <button type="button" class="regular-mode" disabled>Zum Regelbetrieb</button>
+      </div>
+      <div class="buttons">
+        <select class="preview-choice" aria-label="Übergangsanimation auswählen und starten" disabled>
+          <option value="summer-rain">Sommerregen</option>
+          <option value="fire">Feuer</option>
+          <option value="blocks">Blockfall – Game Over</option>
+          <option value="digital-rain">Digital Rain</option>
+          <option value="battle">Battle for Time</option>
+          <option value="rainbow-wave">Rainbow Wave</option>
+          <option value="fade">Sanftes Überblenden</option>
+        </select>
+        <button type="button" class="preview-start primary" disabled>Übergang vorziehen</button>
+      </div>
+      <output class="preview-status" role="status">Bitte den Monitor neu laden, falls diese Meldung stehen bleibt.</output>
+    </div>
+  </section>
+  <section class="word-clock">
+    <table aria-label="Buchstabenmatrix"><tbody></tbody></table>
+  </section>
+  <section class="word-clock simulation-panel" aria-labelledby="simulation-title">
+    <div class="controls">
+      <h2 id="simulation-title">Simulation</h2>
+      <form aria-label="Simulation">
+        <label>Simulationszeit <input type="time" required value="12:00" disabled></label>
+        <button type="submit" disabled>Simulation starten</button>
+        <button type="button" class="simulation-stop" disabled>Simulation beenden</button>
+      </form>
+      <output role="status">Warte auf die Matrix …</output>
+    </div>
+  </section>
+  <section class="word-clock led-test-panel" aria-labelledby="led-test-title">
+    <div class="controls">
+      <h2 id="led-test-title">LED-Test</h2>
+      <div class="buttons">
+        <button type="button" class="led-test-start" disabled>LED-Test starten</button>
+        <button type="button" class="led-test-stop" disabled>LED-Test beenden</button>
+      </div>
+      <output role="status">Warte auf die Matrix …</output>
+    </div>
+  </section>
+</main>

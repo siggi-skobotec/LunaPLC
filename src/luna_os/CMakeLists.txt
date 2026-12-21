@@ -8,3 +8,5 @@ add_subdirectory(driver)
 add_subdirectory(SPS)
 add_subdirectory(app)
 add_subdirectory(monitor)
+
+add_subdirectory(rtc)
