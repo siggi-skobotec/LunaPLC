@@ -49,7 +49,7 @@ MIN_GIT = (2, 30, 0)
 MIN_WEST = (1, 4, 0)
 WEST_REQUIREMENT = "west>=1.4,<2"
 
-REPOSITORY_URL = "https://codeberg.org/sskoda_skobotec/luna-plc.git"
+REPOSITORY_URL = "https://github.com/siggi-skobotec/LunaPLC.git"
 REPOSITORY_DIR = "luna-plc"
 MANIFEST_FILE = "west.yml"
 UPDATE_CHECK_DAYS = 7
